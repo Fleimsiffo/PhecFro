@@ -40,6 +40,18 @@ dell'utente (2026-12-11). I report di resemblance che li segnalano
 assenti sono attesi e fuori scope: non vanno ricreati.
 Verificato di nuovo ai check 178-183 (2026-12-13): identico esito,
 nessun controllo ripristinato.
+Nota aggiunta (2026-12-13): su richiesta esplicita dell'utente sono
+stati rimossi anche il pulsante header "Toggle navigation" e il suo
+drawer mobile `#mobileNavDrawer` (duplicavano la bottom-nav); non
+vanno ricreati. Nello stesso intervento la `.bottom-nav` è stata
+ancorata sempre in basso anche con Diary vuoto (`.phone` in colonna
+flex, schermata attiva flessibile) e il SW è passato a
+`phecFro-v7-pwa80`. La claim del check "Toggle navigation opens"
+resta quindi assente di proposito.
+Verificato di nuovo ai check 185-190 (2026-12-13): 8 claim mancanti,
+tutte controlli rimossi su ordine esplicito (Products/Developers/
+Businesses/Resources, Toggle navigation, More items/Code/master);
+nessun controllo ripristinato, resto resemblance fuori scope.
 
 ## Verifica live
 
@@ -57,4 +69,4 @@ Dopo il deploy, devono rispondere 200 `image/png`:
   `notificationService.js`, `nativeShell.js`,
   `/PhecFro/src/storage/cycleRepository.js`,
   `/PhecFro/src/engine/latexGenerator.js`
-- `/PhecFro/sw.js` con `CACHE_VERSION = "phecFro-v7-pwa79"`
+- `/PhecFro/sw.js` con `CACHE_VERSION = "phecFro-v7-pwa80"`

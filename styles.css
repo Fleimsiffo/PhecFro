@@ -62,7 +62,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-c
 input,textarea,select{font:inherit;color:inherit;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;caret-color:var(--pink-dark);accent-color:var(--pink-dark)}
 svg{width:22px;height:22px;flex:none}
 
-.phone{max-width:480px;margin:0 auto;min-height:100dvh;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);position:relative;background:var(--bg);box-shadow:0 0 0 1px var(--line), var(--phone-shadow)}
+.phone{max-width:480px;margin:0 auto;min-height:100dvh;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);position:relative;background:var(--bg);box-shadow:0 0 0 1px var(--line), var(--phone-shadow);display:flex;flex-direction:column}
+.phone>main.screen.active{flex:1;width:100%}
+.phone>.bottom-nav,.phone>.site-footer{flex:none}
 @media(min-width:768px){ .phone{max-width:560px} .bottom-nav{width:calc(100% - 28px)} }
 @media(min-width:1024px){ body{padding:24px 0} .phone{border-radius:36px;min-height:calc(100dvh - 48px);margin-bottom:calc(38px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column} .phone>main{flex:1;width:100%} .topbar{border-radius:36px 36px 0 0} }
 
@@ -295,7 +297,7 @@ table.mini th{color:var(--muted);font-size:11.5px;text-transform:uppercase;lette
 
 /* Bottom nav */
 .bottom-nav{
-  position:sticky;left:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);max-width:560px;margin:16px auto 0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;
+  position:sticky;left:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);max-width:560px;margin:auto auto 0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;
   background:var(--nav-bg);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow);
   padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));
 }
@@ -413,25 +415,15 @@ html,body{overscroll-behavior:none}
 .net-status{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);z-index:85;background:var(--ink);color:#fff;font-weight:700;font-size:12.5px;border-radius:999px;padding:7px 14px;box-shadow:var(--shadow)}
 .net-status[hidden]{display:none}
 
-/* Menu bottom-nav/drawer: popover mobile. */
-.menu-item:focus-visible,.nav-toggle-btn:focus-visible,.bottom-nav .nav-item:focus-visible,.bottom-nav .nav-plus:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+/* (Pulsante header nav-toggle + drawer mobile rimossi su richiesta dell'utente 2026-12-13: duplicavano la bottom-nav.) */
+.menu-item:focus-visible,.bottom-nav .nav-item:focus-visible,.bottom-nav .nav-plus:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .menu-item{text-align:left;font-weight:600;font-size:14px;color:var(--body-text);padding:10px 12px;border-radius:10px;background:transparent;min-height:44px}
 .menu-item:hover{background:var(--pink-pale)}
 /* (Popover bottom-nav More items / Code / master rimossi su richiesta.) */
-.mobile-nav-drawer{position:absolute;top:calc(env(safe-area-inset-top,0px) + 72px);right:12px;left:12px;z-index:75;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:12px;max-height:calc(100dvh - 96px);overflow:auto}
-.drawer-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;padding:4px 6px 8px}
-.drawer-item{display:block;width:100%;text-align:left;font-weight:700;font-size:15px;color:var(--body-text);padding:12px 10px;border-radius:12px;background:transparent}
-.drawer-item:hover{background:var(--pink-pale)}
-.nav-toggle-btn{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--pink-dark)}
-.nav-toggle-btn svg{width:24px;height:24px}
-@media(min-width:768px){
-  .nav-toggle-btn{display:none}
-  .mobile-nav-drawer{display:none}
-}
+/* Drawer mobile rimosso su richiesta dell'utente (2026-12-13). */
 @media(max-width:767px){
   .bottom-nav{width:calc(100% - 28px)}
   .nav-item{font-size:10px}
   .nav-item svg{width:20px;height:20px}
   .nav-plus{width:44px;height:44px;font-size:26px}
-  .nav-toggle-btn{width:36px;height:36px;justify-self:center}
 }

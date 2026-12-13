@@ -1237,9 +1237,6 @@ function init() {
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenus(null); });
   function closeMenusAndDrawer() {
     closeMenus(null);
-    var d = $("#mobileNavDrawer");
-    if (d) d.hidden = true;
-    $$("#navToggleBtn").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
   }
   function bindMenuAction(id, fn) {
     var el = document.getElementById(id);
@@ -1256,34 +1253,7 @@ function init() {
   bindMenuAction("drawerMasterToday", function () { go("today"); });
   bindMenuAction("drawerMasterCalendar", function () { go("calendar"); });
   bindMenuAction("drawerMasterProfile", function () { go("profile"); });
-  /* Drawer mobile (Toggle navigation) */
-  var mobileDrawer = $("#mobileNavDrawer");
-  function setDrawer(open) {
-    if (!mobileDrawer) return;
-    mobileDrawer.hidden = !open;
-    $$("#navToggleBtn").forEach(function (b) { b.setAttribute("aria-expanded", open ? "true" : "false"); });
-    if (open) closeMenus(null);
-  }
-  ["navToggleBtn"].forEach(function (id) {
-    var tb = document.getElementById(id);
-    if (tb) tb.addEventListener("click", function (e) {
-      e.stopPropagation();
-      setDrawer(mobileDrawer ? mobileDrawer.hidden : false);
-    });
-  });
-  var drawerClose = $("#mobileNavClose");
-  if (drawerClose) drawerClose.addEventListener("click", function () { setDrawer(false); });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && mobileDrawer && !mobileDrawer.hidden) {
-      setDrawer(false);
-      var tb = document.getElementById("navToggleBtn");
-      if (tb) tb.focus();
-    }
-  });
-  if (mobileDrawer) mobileDrawer.addEventListener("click", function (e) { e.stopPropagation(); });
-  $$("#mobileNavDrawer .drawer-item").forEach(function (it) {
-    it.addEventListener("click", function () { setDrawer(false); });
-  });
+  /* Pulsante header + drawer mobile rimossi su richiesta dell'utente (2026-12-13). */
   $("#calBtn").addEventListener("click", function () { selectedCalDay = viewDate; calCenter = monthStartOf(viewDate); go("calendar"); });
   $("#avatarBtn").addEventListener("click", function () { go("profile"); });
   $("#navPlus").addEventListener("click", function () { logDate = viewDate; go("log"); });
