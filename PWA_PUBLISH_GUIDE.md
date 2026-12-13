@@ -33,6 +33,14 @@ README). Mantieni le sottocartelle `icons/`, `screenshots/` e `src/`:
 omettere quelle cartelle è ciò che causava i 404 di icone, screenshot e
 moduli `src/platform/*` sulla pagina pubblicata.
 
+Nota decisioni proprietario (non ripristinare): i menu desktop
+Products/Developers/Businesses/Resources e i controlli footer
+More items/Code/master sono stati rimossi su ordine esplicito
+dell'utente (2026-12-11). I report di resemblance che li segnalano
+assenti sono attesi e fuori scope: non vanno ricreati.
+Verificato di nuovo ai check 178-183 (2026-12-13): identico esito,
+nessun controllo ripristinato.
+
 ## Verifica live
 
 Dopo il deploy, devono rispondere 200 `image/png`:
