@@ -23,11 +23,15 @@ modifica della shell pubblicata va alzata `CACHE_VERSION` in `sw.js`.
 
 ## Publish
 
-Pubblica il **contenuto** di `app/dist/` (non la cartella `dist/` stessa)
-nella posizione che GitHub Pages serve per `/PhecFro/`, mantenendo le
-sottocartelle `icons/`, `screenshots/` e `src/`. Non copiare solo i file
-della root: è l'omissione di quelle cartelle a causare i 404 di icone,
-screenshot e moduli `src/platform/*`.
+Il sito è il GitHub Pages del repo **Fleimsiffo/PhecFro**: Pages serve il
+contenuto della **radice** del repo (`main`, `/`) a
+https://fleimsiffo.github.io/PhecFro/ . Pubblica quindi il **contenuto** di
+`app/dist/` alla radice del repo (non la cartella `dist/` stessa e non una
+sottocartella `PhecFro/` dentro il repo: quella risponderebbe a
+`/PhecFro/PhecFro/` mentre `/PhecFro/` resterebbe la pagina Jekyll del
+README). Mantieni le sottocartelle `icons/`, `screenshots/` e `src/`:
+omettere quelle cartelle è ciò che causava i 404 di icone, screenshot e
+moduli `src/platform/*` sulla pagina pubblicata.
 
 ## Verifica live
 
