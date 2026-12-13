@@ -1208,9 +1208,9 @@ function openPeriodSheet() {
 function init() {
   $$("[data-ico]").forEach(function (el) { el.innerHTML = ico(el.getAttribute("data-ico")); });
   renderAvatar();
-  $$("[data-go]").forEach(function (b) { b.addEventListener("click", function () { go(b.getAttribute("data-go")); if (typeof closeMenusAndDrawer === "function" && b.closest && b.closest(".nav-pop-wrap,.drawer-section")) closeMenusAndDrawer(); }); });
+  $$("[data-go]").forEach(function (b) { b.addEventListener("click", function () { go(b.getAttribute("data-go")); if (typeof closeMenusAndDrawer === "function" && b.closest && b.closest(".drawer-section")) closeMenusAndDrawer(); }); });
 
-  /* --- Menu reali (drawer mobile). --- */
+  /* --- Menu reali (drawer mobile; popover bottom-nav rimossi, vedi commento in index.html). --- */
   var menuButtons = $$(".menu-btn[aria-controls]").filter(function (b) { return document.getElementById(b.getAttribute("aria-controls")); });
   function closeMenus(exceptBtn) {
     menuButtons.forEach(function (b) {
@@ -1232,7 +1232,7 @@ function init() {
     btn.addEventListener("click", function (e) { e.stopPropagation(); toggleMenu(btn); });
   });
   document.addEventListener("click", function (e) {
-    if (!e.target.closest || !e.target.closest(".nav-pop-wrap,.drawer-section")) closeMenus(null);
+    if (!e.target.closest || !e.target.closest(".drawer-section")) closeMenus(null);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenus(null); });
   function closeMenusAndDrawer() {
@@ -1256,12 +1256,6 @@ function init() {
   bindMenuAction("drawerMasterToday", function () { go("today"); });
   bindMenuAction("drawerMasterCalendar", function () { go("calendar"); });
   bindMenuAction("drawerMasterProfile", function () { go("profile"); });
-  /* Azioni dei popover bottom-nav (More items). */
-  bindMenuAction("navMoreLog", function () { logDate = viewDate; go("log"); });
-  bindMenuAction("navMorePeriod", openPeriodSheet);
-  bindMenuAction("navMoreReport", openPdfSheet);
-  bindMenuAction("navMoreBackup", exportBackupNow);
-
   /* Drawer mobile (Toggle navigation) */
   var mobileDrawer = $("#mobileNavDrawer");
   function setDrawer(open) {

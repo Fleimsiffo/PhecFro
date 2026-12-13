@@ -280,34 +280,7 @@
     <button type="button" data-go="calendar" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>Calendar</span></button>
     <button type="button" class="nav-plus" id="navPlus" aria-label="Log symptoms">+</button>
     <button type="button" data-go="diary" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Diary</span></button>
-    <div class="nav-pop-wrap">
-      <button type="button" class="menu-btn nav-more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="navMorePanel" aria-label="More items"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More items</span></button>
-      <div class="menu-popover" id="navMorePanel" hidden role="menu" aria-label="More items">
-        <button type="button" class="menu-item" role="menuitem" id="navMoreLog">Registra oggi</button>
-        <button type="button" class="menu-item" role="menuitem" id="navMorePeriod">Aggiungi ciclo</button>
-        <button type="button" class="menu-item" role="menuitem" id="navMoreReport">Report PDF</button>
-        <button type="button" class="menu-item" role="menuitem" id="navMoreBackup">Esporta backup</button>
-      </div>
-    </div>
-    <div class="nav-pop-wrap">
-      <button type="button" class="menu-btn nav-code-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="navCodePanel" aria-label="Code">Code</button>
-      <div class="menu-popover" id="navCodePanel" hidden role="menu" aria-label="Code">
-        <button type="button" class="menu-item" role="menuitem" data-go="today">Today</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="calendar">Calendar</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="diary">Diary</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="profile">Profilo</button>
-      </div>
-    </div>
-    <div class="nav-pop-wrap">
-      <button type="button" class="menu-btn nav-master-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="navMasterPanel" aria-label="master">master</button>
-      <div class="menu-popover" id="navMasterPanel" hidden role="menu" aria-label="master">
-        <button type="button" class="menu-item" role="menuitem" data-go="today">Today</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="calendar">Calendar</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="diary">Diary</button>
-        <button type="button" class="menu-item" role="menuitem" data-go="profile">Profilo</button>
-      </div>
-    </div>
-    <button type="button" data-go="profile" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg><span>Profilo</span></button>
+    <!-- More items / Code / master rimossi dalla bottom-nav su richiesta esplicita dell'utente (2026-12-11). -->    <button type="button" data-go="profile" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg><span>Profilo</span></button>
   </nav>
 </div>
 

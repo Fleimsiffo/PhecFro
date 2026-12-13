@@ -7,7 +7,7 @@
  * Pages), non solo alla radice del dominio. I dati dell'utente restano
  * in IndexedDB sul dispositivo: qui vengono memorizzati solo i file
  * statici dell'app, mai dati sanitari. */
-var CACHE_VERSION = "phecFro-v7-pwa71";
+var CACHE_VERSION = "phecFro-v7-pwa78";
 var BASE = new URL("./", self.location.href).href;
 var SHELL = [
   "./",
@@ -27,7 +27,9 @@ var SHELL = [
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png"
+  "./icons/icon-maskable-512.png",
+  "./screenshots/wide.png",
+  "./screenshots/narrow.png"
 ];
 
 self.addEventListener("install", function (event) {
