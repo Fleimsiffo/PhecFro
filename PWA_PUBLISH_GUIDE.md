@@ -69,5 +69,5 @@ Dopo il deploy, devono rispondere 200 `image/png`:
   `notificationService.js`, `nativeShell.js`,
   `/PhecFro/src/storage/cycleRepository.js`,
   `/PhecFro/src/engine/latexGenerator.js`
-- `/PhecFro/sw.js` con `APP_VERSION = "1.0.0"` e `CACHE_VERSION = "app-v" + APP_VERSION` (`app-v1.0.0`);
-- `/PhecFro/version.json` con `{"version": "1.0.0"}` (stesso numero di `APP_VERSION` in `app.js` e in `sw.js`);
+- `/PhecFro/sw.js` con `APP_VERSION = "1.0.1"` e `CACHE_VERSION = "app-v" + APP_VERSION` (`app-v1.0.1`);
+- `/PhecFro/version.json` con `{"version": "1.0.1"}` (stesso numero di `APP_VERSION` in `app.js` e in `sw.js`);
