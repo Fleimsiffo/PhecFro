@@ -12,6 +12,11 @@ var DOW = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 var KEY = "flo-rebuild-v1";
 var bootHadStored = false;
 var dataWiped = false;
+/* Versione dell'app: UNICO punto di verita' nel codice. A ogni rilascio
+   aggiorna qui, in version.json ({"version": "..."}) e nel commento in
+   cima a sw.js (la cache diventa "app-v" + APP_VERSION). */
+var APP_VERSION = "1.0.0";
+var SCHEMA_VERSION = 2;
 
 var ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -307,6 +312,7 @@ function migrateLegacyDemoState(candidate, opts) {
   if (!candidate.profile || typeof candidate.profile !== "object") { candidate.profile = emptyState().profile; changed = true; }
   if (fromImport) clearLegacyDemoFlags(candidate);
   if (candidate.schemaVersion === 2) {
+    /* Schema corrente: nessuna migrazione dati necessaria. */
     if (!fromImport && candidate.legacyDemoNotice) {
       demoNoticePending = true;
       demoMatches = {
@@ -339,6 +345,37 @@ function migrateLegacyDemoState(candidate, opts) {
   }
   if (candidate.schemaVersion !== 2) { candidate.schemaVersion = 2; changed = true; }
   return candidate;
+}
+/* ---------- Migrazione dati (schemaVersion) ----------
+   Struttura pronta per evoluzioni future del formato: migrate(from, to)
+   crea prima una copia di sicurezza interna dei dati esistenti sul
+   dispositivo (IndexedDB/localStorage del browser, mai inviata) e poi
+   applica i passaggi necessari conservando i dati. Oggi lo schema e' 2
+   e non serve alcuna migrazione oltre alla pulizia legacy esistente. */
+function migrate(from, to) {
+  if (!state || typeof state !== "object") return state;
+  var fromV = (typeof from === "number" && isFinite(from)) ? from : (state.schemaVersion || 1);
+  var toV = (typeof to === "number" && isFinite(to)) ? to : SCHEMA_VERSION;
+  if (fromV >= toV) { state.schemaVersion = toV; return state; }
+  try {
+    var backup = {
+      app: "PhecFro",
+      schemaVersion: fromV,
+      exportedAt: new Date().toISOString(),
+      state: JSON.parse(JSON.stringify(state))
+    };
+    try { localStorage.setItem("phecFro.preMigrationBackup", JSON.stringify(backup)); } catch (e) { /* ignore */ }
+    if (typeof repo !== "undefined" && repo && typeof repo.saveState === "function") {
+      repo.saveState(backup.state).catch(function () { /* noop */ });
+    }
+  } catch (e) { /* backup interno best-effort: la migrazione continua con i dati in memoria */ }
+  if (toV >= 2 && fromV < 2) {
+    /* Nessun cambio di formato tra schema 1 e 2 oltre alla pulizia legacy
+       gia' gestita da migrateLegacyDemoState: qui si aggiorna solo il
+       numero, conservando periodi, log, impostazioni e profilo. */
+  }
+  state.schemaVersion = toV;
+  return state;
 }
 function removeDemoEntriesNow() {
   var matches = demoMatches && demoMatches.periods ? demoMatches : demoMatchesIn(state);
@@ -429,6 +466,7 @@ function syncSettingsControls() {
 var viewDate = todayISO();
 var logDate = todayISO();
 var draft = {};
+var draftDirty = false;
 var draftDate = null;
 var selectedCalDay = todayISO();
 var calCenter = todayISO().slice(0, 7) + "-01";
@@ -984,6 +1022,7 @@ function renderLog() {
         }
       }
       renderLog();
+      draftDirty = true;
     });
   });
   $$("#logRows [data-act=\"sym-intensity\"]").forEach(function (inp) {
@@ -998,6 +1037,7 @@ function renderLog() {
         if (badge) badge.textContent = v + "/5";
       }
       inp.setAttribute("value", String(v));
+      draftDirty = true;
     });
   });
 }
@@ -1020,6 +1060,7 @@ function saveLog() {
     clean[k] = v;
   });
   if (Object.keys(clean).length === 0) delete state.logs[logDate]; else state.logs[logDate] = clean;
+  draftDirty = false;
   save();
   toast("Giornata salvata ✓");
   renderLog();
@@ -1269,7 +1310,7 @@ function init() {
   $("#logPrev").addEventListener("click", function () { logDate = isoOf(addDays(parseISO(logDate), -1)); renderLog(); });
   $("#logNext").addEventListener("click", function () { logDate = isoOf(addDays(parseISO(logDate), 1)); renderLog(); });
   $("#saveLogBtn").addEventListener("click", saveLog);
-  $("#logNotes").addEventListener("input", function (e) { draft.notes = e.target.value; });
+  $("#logNotes").addEventListener("input", function (e) { draft.notes = e.target.value; draftDirty = true; });
 
   $("#diaryPrevBtn").addEventListener("click", function () { diaryDate = isoOf(addDays(parseISO(diaryDate), -1)); renderDiary(); });
   $("#diaryNextBtn").addEventListener("click", function () { if (diaryDate < todayISO()) { diaryDate = isoOf(addDays(parseISO(diaryDate), 1)); renderDiary(); } });
@@ -1678,33 +1719,209 @@ function init() {
     }
     maybeShowOnboarding();
   }, function () { /* noop */ });
-  /* PWA: registrazione offline solo su http/https (mai su file://).
-     Se e' gia' in attesa una nuova versione, avvisa una sola volta. */
+  /* PWA: aggiornamento in-app senza server (solo GitHub Pages statico).
+     Il nuovo worker resta in attesa: l'utente conferma con "Aggiorna ora"
+     e solo allora la pagina invia SKIP_WAITING. Nessun dato dell'utente
+     viene inviato: le uniche richieste sono version.json e sw.js. */
   try {
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-      var hadController = !!navigator.serviceWorker.controller;
-      var updateNotified = false;
-      function notifyUpdate() {
-        if (updateNotified) return;
-        updateNotified = true;
-        toast("Aggiornamento disponibile: riavvia l'app per applicarlo.");
+      var updateState = {
+        status: "checking", /* checking | uptodate | available | offline */
+        latestVersion: null,
+        lastCheckAt: null,
+        registration: null,
+        waitingWorker: null,
+        reloading: false,
+        bound: false
+      };
+      try {
+        var lc = localStorage.getItem("phecFro.lastUpdateCheckAt");
+        if (lc) updateState.lastCheckAt = Number(lc) || null;
+      } catch (e) { /* ignore */ }
+      function updateStatusText() {
+        if (updateState.status === "available") return "Aggiornamento disponibile (versione " + (updateState.latestVersion || "—") + ")";
+        if (updateState.status === "checking") return "Controllo in corso…";
+        if (updateState.status === "offline") return "Offline: impossibile verificare";
+        return "Aggiornata";
       }
-      navigator.serviceWorker.register("sw.js").then(function (reg) {
-        if (reg.waiting && hadController) notifyUpdate();
+      function renderUpdateInfo() {
+        var ver = $("#appVersionValue"), st = $("#appUpdateStatus"), when = $("#appLastCheckValue");
+        var btnUpd = $("#appUpdateNowBtn"), btnCheck = $("#appCheckUpdateBtn");
+        if (ver) ver.textContent = APP_VERSION;
+        if (st) st.textContent = updateStatusText();
+        if (when) when.textContent = updateState.lastCheckAt
+          ? new Date(updateState.lastCheckAt).toLocaleString("it-IT")
+          : "Mai";
+        if (btnUpd) btnUpd.hidden = updateState.status !== "available";
+        if (btnCheck) {
+          btnCheck.disabled = updateState.status === "checking";
+          btnCheck.textContent = updateState.status === "checking" ? "Controllo in corso…" : "Controlla aggiornamenti";
+        }
+      }
+      function showUpdateBanner() {
+        var b = $("#updateBanner");
+        if (!b) return;
+        b.hidden = false;
+        var now = $("#updateNowBtn");
+        if (now) now.focus();
+      }
+      function hideUpdateBanner() {
+        var b = $("#updateBanner");
+        if (b) b.hidden = true;
+      }
+      function markUpdateAvailable(worker) {
+        if (worker) updateState.waitingWorker = worker;
+        updateState.status = "available";
+        renderUpdateInfo();
+        showUpdateBanner();
+      }
+      function hasUnsavedField() {
+        try {
+          if (typeof draftDirty !== "undefined" && draftDirty) return true;
+          var a = document.activeElement;
+          if (a && a !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "")) {
+            var t = (a.type || "").toLowerCase();
+            if (t === "file" || t === "checkbox" || t === "radio") return false;
+            var v = (typeof a.value === "string") ? a.value : "";
+            var dflt = (typeof a.defaultValue === "string") ? a.defaultValue : "";
+            if (v !== dflt) return true;
+          }
+          return false;
+        } catch (e) { return false; }
+      }
+      function confirmAndApplyUpdate() {
+        var target = updateState.waitingWorker
+          || (updateState.registration && updateState.registration.waiting);
+        if (!target) {
+          toast("Nessun aggiornamento pronto: riprova tra poco.");
+          return;
+        }
+        if (hasUnsavedField()) {
+          var proceed = false;
+          try { proceed = window.confirm("Stai modificando un campo non ancora salvato. Salvare prima di aggiornare?\n\nOK = aggiorna comunque (le modifiche non salvate andranno perse)\nAnnulla = resta qui e salva prima"); } catch (e) { proceed = false; }
+          if (!proceed) return;
+        }
+        try { target.postMessage({ type: "SKIP_WAITING" }); } catch (e) { /* noop */ }
+      }
+      window.__phecFroApplyUpdate = confirmAndApplyUpdate;
+      function bindUpdateUI() {
+        if (updateState.bound) return;
+        updateState.bound = true;
+        var nowBtn = $("#updateNowBtn"), laterBtn = $("#updateLaterBtn"), closeBtn = $("#updateBannerClose");
+        if (nowBtn) nowBtn.addEventListener("click", confirmAndApplyUpdate);
+        if (laterBtn) laterBtn.addEventListener("click", hideUpdateBanner);
+        if (closeBtn) closeBtn.addEventListener("click", hideUpdateBanner);
+        var checkBtn = $("#appCheckUpdateBtn"), updBtn = $("#appUpdateNowBtn");
+        if (checkBtn) checkBtn.addEventListener("click", function () { checkForUpdate(true); });
+        if (updBtn) updBtn.addEventListener("click", confirmAndApplyUpdate);
+      }
+      function checkForUpdate(force) {
+        var reg = updateState.registration;
+        updateState.status = "checking";
+        renderUpdateInfo();
+        if (typeof navigator.onLine === "boolean" && !navigator.onLine) {
+          updateState.status = "offline";
+          renderUpdateInfo();
+          return Promise.resolve("offline");
+        }
+        if (!force && updateState.lastCheckAt && (Date.now() - updateState.lastCheckAt) < 6 * 60 * 60 * 1000) {
+          updateState.status = updateState.waitingWorker ? "available" : "uptodate";
+          renderUpdateInfo();
+          return Promise.resolve(updateState.status);
+        }
+        var fetchPromise;
+        try {
+          /* Resolve version.json against document.baseURI, NOT location.href:
+             on deep routes (/features/...) location.href would give
+             /features/version.json (404), while baseURI is the app root the
+             same way CSS/JS/manifest/SW already resolve. */
+          fetchPromise = fetch(new URL("./version.json", document.baseURI).href, { cache: "no-store" });
+        } catch (e) {
+          updateState.status = "offline";
+          renderUpdateInfo();
+          return Promise.resolve("offline");
+        }
+        return fetchPromise.then(function (res) {
+          if (res && res.ok) return res.json();
+          /* Fallback (deep routes / stray <base>): resolve version.json
+             relative to this script's own URL, i.e. the app root. */
+          try {
+            var selfUrl = (document.currentScript && document.currentScript.src)
+              || (function () {
+                var ss = document.querySelectorAll('script[src$="/app.js"]');
+                return ss.length ? ss[ss.length - 1].src : null;
+              })();
+            if (selfUrl) {
+              return fetch(new URL("./version.json", selfUrl).href, { cache: "no-store" })
+                .then(function (r2) {
+                  if (!r2 || !r2.ok) throw new Error("version.json non disponibile");
+                  return r2.json();
+                });
+            }
+          } catch (e2) { /* fall through to error below */ }
+          throw new Error("version.json non disponibile");
+        }).then(function (data) {
+          updateState.lastCheckAt = Date.now();
+          try { localStorage.setItem("phecFro.lastUpdateCheckAt", String(updateState.lastCheckAt)); } catch (e) { /* ignore */ }
+          var latest = (data && typeof data.version === "string") ? data.version : null;
+          updateState.latestVersion = latest;
+          if (reg) {
+            try {
+              var upd = reg.update();
+              if (upd && upd.catch) upd.catch(function () { /* offline handled above */ });
+            } catch (e) { /* noop */ }
+          }
+          if (latest && latest !== APP_VERSION) {
+            updateState.status = "available";
+            renderUpdateInfo();
+            showUpdateBanner();
+            return "available";
+          }
+          if (!updateState.waitingWorker) updateState.status = "uptodate";
+          renderUpdateInfo();
+          return updateState.status;
+        }).catch(function () {
+          updateState.status = (typeof navigator.onLine === "boolean" && !navigator.onLine) ? "offline" : "uptodate";
+          renderUpdateInfo();
+          return updateState.status;
+        });
+      }
+      window.__phecFroCheckUpdate = checkForUpdate;
+      bindUpdateUI();
+      renderUpdateInfo();
+      var justUpdated = false;
+      try { justUpdated = sessionStorage.getItem("phecFro.justUpdated") === "1"; } catch (e) { /* ignore */ }
+      if (justUpdated) {
+        try { sessionStorage.removeItem("phecFro.justUpdated"); } catch (e) { /* ignore */ }
+        setTimeout(function () { toast("App aggiornata alla versione " + APP_VERSION); }, 600);
+      }
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
+        updateState.registration = reg;
+        var hadControllerNow = !!navigator.serviceWorker.controller;
+        if (reg.waiting && hadControllerNow) markUpdateAvailable(reg.waiting);
         reg.addEventListener("updatefound", function () {
           var w = reg.installing;
           if (!w) return;
           w.addEventListener("statechange", function () {
-            if (w.state === "installed" && hadController) notifyUpdate();
+            if (w.state === "installed" && navigator.serviceWorker.controller) {
+              markUpdateAvailable(w);
+            }
           });
         });
-      }).catch(function () { /* noop */ });
-      var updateReloading = false;
+        checkForUpdate(false);
+      }).catch(function () {
+        updateState.status = (typeof navigator.onLine === "boolean" && !navigator.onLine) ? "offline" : "uptodate";
+        renderUpdateInfo();
+      });
       navigator.serviceWorker.addEventListener("controllerchange", function () {
-        if (!updateReloading) {
-          updateReloading = true;
+        if (!updateState.reloading) {
+          updateState.reloading = true;
+          try { sessionStorage.setItem("phecFro.justUpdated", "1"); } catch (e) { /* ignore */ }
           location.reload();
         }
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) checkForUpdate(false);
       });
     }
   } catch (e) { /* noop */ }

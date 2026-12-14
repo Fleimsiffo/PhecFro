@@ -262,6 +262,17 @@
         </div>
         <p class="muted small-note" id="backupStatus" role="status"></p>
       </div>
+      <div class="ics-box" id="appInfoBox">
+        <h4>Informazioni app</h4>
+        <p class="small-note">Versione installata: <strong id="appVersionValue">—</strong></p>
+        <p class="small-note">Stato: <span id="appUpdateStatus" role="status">Controllo in corso…</span></p>
+        <p class="small-note">Ultimo controllo: <span id="appLastCheckValue">Mai</span></p>
+        <div class="btn-row center">
+          <button type="button" class="btn-secondary" id="appCheckUpdateBtn">Controlla aggiornamenti</button>
+          <button type="button" class="btn-primary" id="appUpdateNowBtn" hidden>Aggiorna ora</button>
+        </div>
+        <p class="muted small-note">L'aggiornamento non cancella i tuoi dati.</p>
+      </div>
     </section>
     <div class="spacer"></div>
   </main>
@@ -375,6 +386,15 @@
 </div>
 
 <div class="net-status" id="netStatus" hidden role="status" aria-live="polite"></div>
+
+<div class="update-banner card" id="updateBanner" hidden role="complementary" aria-label="Aggiornamento app disponibile">
+  <p><strong>È disponibile una nuova versione dell'app.</strong></p>
+  <div class="btn-row center">
+    <button type="button" class="btn-primary" id="updateNowBtn">Aggiorna ora</button>
+    <button type="button" class="btn-ghost" id="updateLaterBtn">Più tardi</button>
+  </div>
+  <button type="button" class="icon-btn small" id="updateBannerClose" aria-label="Chiudi avviso aggiornamento">✕</button>
+</div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="cycleAnalyticsEngine.js"></script>

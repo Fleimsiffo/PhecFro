@@ -407,6 +407,19 @@ html,body{overscroll-behavior:none}
 .install-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:70;display:flex;align-items:center;gap:10px;max-width:92vw;padding:10px 12px 10px 16px;box-shadow:var(--shadow)}
 .install-banner[hidden]{display:none}
 .install-banner p{margin:0;font-size:13.5px;font-weight:700;color:var(--body-text)}
+.update-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:75;display:flex;align-items:center;gap:10px;max-width:92vw;padding:10px 12px 10px 16px;box-shadow:var(--shadow)}
+.update-banner[hidden]{display:none}
+.update-banner p{margin:0;font-size:13.5px;font-weight:700;color:var(--body-text)}
+.update-banner #updateBannerClose:focus-visible,.update-banner #updateNowBtn:focus-visible,.update-banner #updateLaterBtn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#appUpdateNowBtn:focus-visible,#appCheckUpdateBtn:focus-visible,#updateNowBtn:focus-visible,#updateLaterBtn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#appInfoBox button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#appInfoBox button:active{transform:translateY(1px)}
+.update-banner button:active{transform:translateY(1px)}
+@media (prefers-reduced-motion: reduce){
+  .update-banner button:active,#appInfoBox button:active{transform:none}
+}
+#appCheckUpdateBtn:disabled{opacity:.6;cursor:wait}
+#appUpdateNowBtn[hidden]{display:none!important}
 .pwa-box{margin-top:20px;padding-top:16px;border-top:1px solid var(--line,#e7d7e4)}
 .pwa-box h4{margin:0 0 6px;font-size:15px}
 .ios-hint{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:var(--pink-pale);border:1px solid var(--line);border-radius:14px}

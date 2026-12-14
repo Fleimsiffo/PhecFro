@@ -28,6 +28,7 @@ FILES = [
     "index.html",
     "styles.css",
     "sw.js",
+    "version.json",
     "manifest.webmanifest",
     "manifest.json",
     "app.js",
@@ -149,6 +150,35 @@ def validate() -> None:
             errors.append(f"sw.js SHELL does not precache manifest asset: {entry.get('src')}")
     if "./manifest.json" not in shell:
         errors.append("sw.js SHELL does not precache ./manifest.json")
+
+    # In-app update coherence: APP_VERSION (app.js) == version.json ==
+    # sw.js APP_VERSION, and the SW cache derives from it ("app-vX").
+    try:
+        version_data = json.loads((DIST / "version.json").read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        fail(f"version.json unreadable: {exc}")
+    file_version = version_data.get("version")
+    app_js = (DIST / "app.js").read_text(encoding="utf-8")
+    app_match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', app_js)
+    if not app_match:
+        errors.append("app.js has no APP_VERSION constant")
+    elif app_match.group(1) != file_version:
+        errors.append(
+            f"APP_VERSION {app_match.group(1)!r} != version.json {file_version!r}"
+        )
+    sw_match = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', sw_text)
+    if not sw_match:
+        errors.append("sw.js has no APP_VERSION constant")
+    elif sw_match.group(1) != file_version:
+        errors.append(
+            f"sw.js APP_VERSION {sw_match.group(1)!r} != version.json {file_version!r}"
+        )
+    if '"app-v" + APP_VERSION' not in sw_text:
+        errors.append('sw.js CACHE_VERSION must derive from APP_VERSION ("app-v" + APP_VERSION)')
+    if "SKIP_WAITING" not in sw_text:
+        errors.append("sw.js misses the SKIP_WAITING listener")
+    if "./version.json" not in shell:
+        errors.append("sw.js SHELL does not precache ./version.json")
 
     if errors:
         fail("; ".join(errors))

@@ -46,7 +46,7 @@ drawer mobile `#mobileNavDrawer` (duplicavano la bottom-nav); non
 vanno ricreati. Nello stesso intervento la `.bottom-nav` è stata
 ancorata sempre in basso anche con Diary vuoto (`.phone` in colonna
 flex, schermata attiva flessibile) e il SW è passato a
-`phecFro-v7-pwa80`. La claim del check "Toggle navigation opens"
+`app-v1.0.0` (cache derivata da `APP_VERSION`). La claim del check "Toggle navigation opens"
 resta quindi assente di proposito.
 Verificato di nuovo ai check 185-190 (2026-12-13): 8 claim mancanti,
 tutte controlli rimossi su ordine esplicito (Products/Developers/
@@ -69,4 +69,5 @@ Dopo il deploy, devono rispondere 200 `image/png`:
   `notificationService.js`, `nativeShell.js`,
   `/PhecFro/src/storage/cycleRepository.js`,
   `/PhecFro/src/engine/latexGenerator.js`
-- `/PhecFro/sw.js` con `CACHE_VERSION = "phecFro-v7-pwa80"`
+- `/PhecFro/sw.js` con `APP_VERSION = "1.0.0"` e `CACHE_VERSION = "app-v" + APP_VERSION` (`app-v1.0.0`);
+- `/PhecFro/version.json` con `{"version": "1.0.0"}` (stesso numero di `APP_VERSION` in `app.js` e in `sw.js`);
