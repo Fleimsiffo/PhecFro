@@ -15,7 +15,7 @@ var dataWiped = false;
 /* Versione dell'app: UNICO punto di verita' nel codice. A ogni rilascio
    aggiorna qui, in version.json ({"version": "..."}) e nel commento in
    cima a sw.js (la cache diventa "app-v" + APP_VERSION). */
-var APP_VERSION = "1.0.3";
+var APP_VERSION = "1.0.4";
 var SCHEMA_VERSION = 2;
 
 var ICONS = {
@@ -891,15 +891,18 @@ function renderCalendar() {
     for (var dnum = 1; dnum <= daysIn; dnum++) {
       var iso = isoOf(new Date(y, m, dnum));
       var info = dayInfo(iso);
-      var hasLog = state.logs[iso] && Object.keys(state.logs[iso]).length > 0;
+      var dayLog = state.logs[iso];
+      var hasLog = dayLog && Object.keys(dayLog).length > 0;
+      var hasIntercourse = !!dayLog && dayLog.sex === "Con partner";
       var cls = ["cal-day",
         info.isPeriod ? "is-period" : "",
         (!info.isPeriod && info.isPredicted) ? "is-predicted" : "",
         (!info.isPeriod && info.isFertile && !info.isOvulation) ? "is-fertile" : "",
         info.isOvulation ? "is-ovulation" : "",
+        hasIntercourse ? "has-intercourse" : "",
         iso === todayISO() ? "today" : "",
         iso === selectedCalDay ? "selected" : ""].join(" ");
-      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + '"><span class="num">' + dnum + "</span>" + (hasLog ? '<span class="dot"></span>' : "") + "</button>";
+      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + (hasIntercourse ? ', rapporti sessuali registrati' : '') + '"><span class="num">' + dnum + "</span>" + (hasIntercourse ? '<span class="sex-heart" aria-hidden="true">♥</span>' : (hasLog ? '<span class="dot"></span>' : "")) + "</button>";
     }
     html += "</div></div>";
     cur.setMonth(cur.getMonth() + 1);

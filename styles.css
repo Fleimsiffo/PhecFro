@@ -174,6 +174,7 @@ svg{width:22px;height:22px;flex:none;max-width:100%}
 .cal-day.selected .num{box-shadow:0 0 0 2.5px var(--ink)}
 .cal-day.today.selected .num{box-shadow:0 0 0 2.5px var(--ink),0 0 0 5px var(--peach)}
 .cal-day .dot{position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:var(--violet)}
+.cal-day .sex-heart{position:absolute;right:calc(50% - 23px);bottom:1px;z-index:2;color:var(--pink-dark);font-size:11px;line-height:1;text-shadow:0 1px 2px var(--card)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow-card)}
 .day-detail h3{margin:0 0 4px;font-size:16px}
 .day-detail p{margin:4px 0;font-size:13.5px;color:var(--body-text);line-height:1.45}
@@ -388,7 +389,7 @@ h1,h2,h3,h4{margin-top:0;margin-bottom:8px}
 .update-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:75;display:flex;align-items:center;gap:12px;max-width:92vw;padding:12px 14px;box-shadow:var(--shadow)}
 .update-banner[hidden]{display:none}
 .update-banner p{margin:0;font-size:13.5px;font-weight:700;color:var(--body-text)}
-/* 1.0.3 — dimensioni uniformi e spaziatura coerente per i pulsanti. */
+/* 1.0.4 — spaziatura coerente e indicatore dei rapporti nel calendario. */
 .btn-primary,.btn-secondary,.btn-ghost,.btn-danger{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.25}
 .btn-primary,.btn-danger{padding:12px 22px}
 .btn-secondary,.btn-ghost{padding:11px 18px}
