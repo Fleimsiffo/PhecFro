@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PhecFro — Oggi</title>
+<title>PhecFro — Today</title>
 <meta name="theme-color" content="#ff5a8a">
 <meta name="description" content="PhecFro: diario personale offline del ciclo, con previsioni, calendario, log giornaliero e report. Nessun account, nessun dato inviato online.">
 <meta name="color-scheme" content="light">
 <meta property="og:type" content="website">
-<meta property="og:title" content="PhecFro — Oggi">
+<meta property="og:title" content="PhecFro — Today">
 <meta property="og:description" content="PhecFro: diario personale offline del ciclo. Nessun account, nessun dato inviato online.">
 <meta name="twitter:card" content="summary">
 <meta name="generator" content="PhecFro">
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-SVw+gX4eZWmFSl2zrvYbmllbX9EiGcF4CxSVZOEq7/Q='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; child-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* Radice dell'app: imposta sempre <base> sulla directory dell'app (nelle route profonde, il prefisso prima di features/|platform/|login). Il <base href="/"> statico sotto guida solo il preload scanner nel caso root; questo elemento, inserito per primo, vince per il parser e mantiene il funzionamento in sottocartella (es. GitHub Pages). */
 (function(){var p=location.pathname;var m=p.match(/^(.*?)(?:features\/|platform\/|login)/);var root=m?m[1]:(p.charAt(p.length-1)==="/"?p:p.slice(0,p.lastIndexOf("/")+1));if(root.charAt(0)!=="/")root="/"+root;if(root.charAt(root.length-1)!=="/")root+="/";var b=document.createElement("base");b.href=location.origin+root;document.head.appendChild(b);})();
 </script>
@@ -34,8 +34,10 @@
 <noscript><p style="padding:16px">PhecFro richiede JavaScript per salvare e calcolare i dati sul dispositivo. Abilita JavaScript per continuare.</p></noscript>
 <div class="phone">
   <header class="topbar" id="topbar">
+    <!-- Menu desktop Products/Developers/Businesses/Resources rimossi dall'header su richiesta dell'utente (2026-12-11). -->
     <button type="button" class="avatar-btn" id="avatarBtn" aria-label="Profilo e report"><span class="avatar" id="avatarInitial">F</span></button>
     <div class="top-title"><span class="logo-dot"></span>PhecFro</div>
+    <!-- Pulsante header "Toggle navigation" + drawer mobile rimossi su richiesta esplicita dell'utente (2026-12-13): aprivano un menu che duplicava la bottom-nav. -->
     <button type="button" class="icon-btn" id="calBtn" aria-label="Calendario">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
     </button>
@@ -71,26 +73,26 @@
       </div>
       <p class="hero-phase" id="heroPhase"></p>
       <div class="hero-actions">
-        <button type="button" class="btn-primary" id="logPeriodBtn">Registra ciclo</button>
-        <button type="button" class="btn-ghost" id="editDatesBtn">Modifica date ciclo</button>
+        <button type="button" class="btn-primary" id="logPeriodBtn">Log period</button>
+        <button type="button" class="btn-ghost" id="editDatesBtn">Edit period dates</button>
       </div>
       <p class="disclaimer">Stime personali basate sui tuoi cicli registrati. Non sono consigli medici.</p>
     </section>
 
-    <section class="section-head"><h2>Le mie informazioni quotidiane · Oggi</h2><span class="muted" id="todayLabel"></span></section>
+    <section class="section-head"><h2>My daily insights · Today</h2><span class="muted" id="todayLabel"></span></section>
     <div class="hscroll" id="insightCards">
       <article class="insight-card pink">
-        <div class="insight-top"><span class="chip-ico" data-ico="plus"></span><strong>Registra i tuoi sintomi</strong></div>
+        <div class="insight-top"><span class="chip-ico" data-ico="plus"></span><strong>Log your symptoms</strong></div>
         <p id="todayLogSummary">Come ti senti oggi?</p>
-        <button type="button" class="mini-add" id="openLogBtn" aria-label="Apri registra sintomi">+</button>
+        <button type="button" class="mini-add" id="openLogBtn" aria-label="Apri Log your symptoms">+</button>
       </article>
       <article class="insight-card blue" id="expectCard">
-        <div class="insight-top"><span class="chip-ico" data-ico="sparkle"></span><strong>Sintomi previsti</strong></div>
+        <div class="insight-top"><span class="chip-ico" data-ico="sparkle"></span><strong>Symptoms to expect</strong></div>
         <p id="expectText"></p>
-        <button type="button" class="link-btn" data-go="diary">Vedi il Diario →</button>
+        <button type="button" class="link-btn" data-go="diary">Vedi il Diary →</button>
       </article>
       <article class="insight-card violet">
-        <div class="insight-top"><span class="chip-ico" data-ico="cycle"></span><strong>Giorno del ciclo</strong></div>
+        <div class="insight-top"><span class="chip-ico" data-ico="cycle"></span><strong>Cycle day</strong></div>
         <p id="cycleDayText"></p>
         <button type="button" class="link-btn" data-go="calendar">Vedi il calendario →</button>
       </article>
@@ -117,7 +119,7 @@
     <div class="spacer"></div>
   </main>
   <main class="screen" id="screen-calendar">
-    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Calendario</h1><button type="button" class="text-btn" id="calTodayBtn">Oggi</button></div>
+    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Calendar</h1><button type="button" class="text-btn" id="calTodayBtn">Oggi</button></div>
     <div class="cal-nav" aria-label="Navigazione tra i mesi">
       <button class="cal-arrow" id="calPrevMonth" type="button" aria-label="Mese precedente"></button>
       <div class="cal-center-label" id="calCenterLabel" aria-live="polite"></div>
@@ -132,12 +134,12 @@
     <div id="calendarMonths"></div>
     <div class="day-detail card" id="dayDetail"></div>
     <div class="spacer"></div>
-    <button type="button" class="fab" id="fabEdit">Modifica date ciclo</button>
+    <button type="button" class="fab" id="fabEdit">Edit period dates</button>
   </main>
 
   <!-- LOG -->
   <main class="screen" id="screen-log">
-    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Registra sintomi</h1><span></span></div>
+    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Log symptoms</h1><span></span></div>
     <div class="log-datebar">
       <button type="button" class="icon-btn small" id="logPrev" aria-label="Giorno precedente">‹</button>
       <input type="date" id="logDate" aria-label="Data del log">
@@ -154,7 +156,7 @@
 
   <!-- DIARY -->
   <main class="screen" id="screen-diary">
-    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Diario</h1><span></span></div>
+    <div class="screen-head"><button type="button" class="back-btn" data-go="today" aria-label="Indietro">‹</button><h1>Diary</h1><span></span></div>
     <div class="diary-head card">
       <button class="cal-arrow" id="diaryPrevBtn" type="button" aria-label="Giorno precedente"></button>
       <div class="diary-head-center">
@@ -167,7 +169,7 @@
     <div id="diaryRows"></div>
     <div class="card diary-empty" id="diaryEmpty" hidden>
       <h3>Nessun log per questo giorno</h3>
-      <button type="button" class="btn-primary" id="diaryOpenLogBtn">Apri il registro di questo giorno</button>
+      <button type="button" class="btn-primary" id="diaryOpenLogBtn">Apri il Log di questo giorno</button>
     </div>
     <div class="card diary-notes" id="diaryNotesCard" hidden><h3>Note del giorno</h3><p id="diaryNotes"></p></div>
     <p class="muted center small-note" id="diaryMeta"></p>
@@ -219,7 +221,7 @@
           <button type="button" class="theme-btn" data-theme="fuchsia" aria-label="Tema fucsia">Fucsia</button><button type="button" class="theme-btn" data-theme="dark" aria-label="Tema scuro">Scuro</button>
         </span>
       </div>
-      <label class="switch-row"><span>Registro giornaliero sintomi</span><input type="checkbox" id="setDailyReminder"></label>
+      <label class="switch-row"><span>Log giornaliero sintomi</span><input type="checkbox" id="setDailyReminder"></label>
       <label class="time-row"><span>Ora promemoria giornaliero</span><input type="time" id="setDailyTime" value="20:30"></label>
       <label class="switch-row"><span>Promemoria inizio ciclo<small>2 giorni prima del ciclo previsto</small></span><input type="checkbox" id="setPreCycle"></label>
       <label class="switch-row"><span>Finestra fertile<small>All'inizio della finestra fertile stimata</small></span><input type="checkbox" id="setFertileReminder"></label>
@@ -270,45 +272,38 @@
           <button type="button" class="btn-primary" id="appUpdateNowBtn" hidden>Aggiorna ora</button>
         </div>
         <p class="muted small-note">L'aggiornamento non cancella i tuoi dati.</p>
-        <details class="update-report" id="updateReport">
-          <summary>Resoconto dell’ultimo aggiornamento — versione 1.0.3</summary>
-          <div class="update-report-body">
-            <p class="small-note">Questa versione completa la traduzione del diario e del registro sintomi e rende più chiara la gestione dei cicli.</p>
-            <ul>
-              <li>Le sezioni del diario e del registro mostrano titoli italiani: Peso, Sonno, Acqua, Attività fisica, Umore, Sesso e Perdite vaginali.</li>
-              <li>I sintomi “Crampi” e “Sintomi” sono tradotti e il nuovo slider descrive l’intensità da “Lieve” a “Molto forte” senza far uscire il testo dalla riga.</li>
-              <li>I cicli registrati hanno un pulsante “Modifica”; il pulsante rosso “Elimina questo ciclo” appare solo durante la modifica, non durante la prima registrazione.</li>
-              <li>Correzioni di sicurezza applicate alla validazione dei backup, alla protezione delle scritte, alla cancellazione dei file temporanei e alla CSP.</li>
-              <li>Controllo automatico degli aggiornamenti all’avvio con nuovo controllo quando la connessione torna disponibile e verifica manuale sempre disponibile.</li>
-              <li>Avviso “Aggiorna ora” con protezione delle modifiche non salvate; nessun dato viene cancellato o inviato durante l’aggiornamento.</li>
-            </ul>
-          </div>
-        </details>
       </div>
     </section>
     <div class="spacer"></div>
   </main>
   <footer class="site-footer">PhecFro — stime personali sul ciclo, non consigli medici.</footer>
   <nav class="bottom-nav" aria-label="Navigazione principale">
-    <button type="button" data-go="today" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8v9a2 2 0 0 1-2 2h-4v-7h-6v7H5a2 2 0 0 1-2-2z"/></svg><span>Oggi</span></button>
-    <button type="button" data-go="calendar" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>Calendario</span></button>
-    <button type="button" class="nav-plus" id="navPlus" aria-label="Registra sintomi">+</button>
-    <button type="button" data-go="diary" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Diario</span></button>
-    <button type="button" data-go="profile" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg><span>Profilo</span></button>
+    <button type="button" data-go="today" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 3l9 8v9a2 2 0 0 1-2 2h-4v-7h-6v7H5a2 2 0 0 1-2-2z"/></svg><span>Today</span></button>
+    <button type="button" data-go="calendar" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg><span>Calendar</span></button>
+    <button type="button" class="nav-plus" id="navPlus" aria-label="Log symptoms">+</button>
+    <button type="button" data-go="diary" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Diary</span></button>
+    <!-- More items / Code / master rimossi dalla bottom-nav su richiesta esplicita dell'utente (2026-12-11). -->    <button type="button" data-go="profile" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg><span>Profilo</span></button>
   </nav>
 </div>
 
-<!-- Modifica date ciclo sheet -->
+<!-- Edit period dates sheet -->
 <div class="sheet-backdrop" id="periodSheet" hidden>
-  <div class="sheet" role="dialog" aria-label="Modifica date ciclo">
-    <div class="sheet-head"><h2>Modifica date ciclo</h2><button type="button" class="icon-btn small" data-close aria-label="Chiudi">✕</button></div>
+  <div class="sheet" role="dialog" aria-label="Edit period dates">
+    <div class="sheet-head"><h2>Edit period dates</h2><button type="button" class="icon-btn small" data-close aria-label="Chiudi">✕</button></div>
     <form id="periodForm">
       <label>Inizio<input type="date" id="pStart" required></label>
       <label>Fine<input type="date" id="pEnd" required></label>
-      <button class="btn-primary wide" id="periodSubmit" type="submit">Aggiungi questo ciclo</button>
-      <button class="btn-danger wide" id="periodDelete" type="button" hidden>Elimina questo ciclo</button>
+      <button class="btn-primary wide" type="submit">Aggiungi questo ciclo</button>
     </form>
     <div id="periodList"></div>
+  </div>
+</div>
+
+<!-- Article reader sheet -->
+<div class="sheet-backdrop" id="articleSheet" hidden>
+  <div class="sheet tall" role="dialog" aria-label="Articolo">
+    <div class="sheet-head"><button type="button" class="icon-btn small" data-close aria-label="Chiudi">✕</button><span class="chip" id="articleKind"></span><span></span></div>
+    <div id="articleBody"></div>
   </div>
 </div>
 
@@ -402,12 +397,15 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="src/engine/cycleAnalyticsEngine.js"></script>
-<script src="src/ui/analytics-dashboard.js"></script>
-<script src="src/platform/platform.js"></script>
+<script src="cycleAnalyticsEngine.js"></script>
+<script src="analytics-dashboard.js"></script>
+<script src="src/platform/capacitorBridge.js"></script>
+<script src="src/platform/fileShare.js"></script>
+<script src="src/platform/notificationService.js"></script>
+<script src="src/platform/nativeShell.js"></script>
 <script src="src/storage/cycleRepository.js"></script>
 <script src="src/engine/latexGenerator.js"></script>
-<script src="src/engine/clinicalReport.js"></script>
-<script src="src/ui/app.js"></script>
+<script src="clinicalReport.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

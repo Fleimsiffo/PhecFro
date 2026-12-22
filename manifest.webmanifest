@@ -38,8 +38,8 @@
   ],
   "screenshots": [
     {
-      "src": "./screenshots/screenshot-wide.png",
-      "sizes": "1280x720",
+      "src": "./screenshots/wide.png",
+      "sizes": "1440x900",
       "type": "image/png",
       "form_factor": "wide",
       "label": "PhecFro — schermata Today su desktop"
@@ -50,6 +50,20 @@
       "type": "image/png",
       "form_factor": "narrow",
       "label": "PhecFro — schermata Today su telefono"
+    },
+    {
+      "src": "./screenshots/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "PhecFro — schermata Today su desktop (16:9)"
+    },
+    {
+      "src": "./screenshots/screenshot-mobile.png",
+      "sizes": "720x1280",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "PhecFro — schermata Today su telefono (9:16)"
     }
   ]
 }

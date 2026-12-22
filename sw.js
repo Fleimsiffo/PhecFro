@@ -1,6 +1,6 @@
-/* PhecFro service worker — versione 1.0.3 (aggiornamento in-app su GitHub Pages).
+/* PhecFro service worker — versione 1.0.0 (aggiornamento in-app su GitHub Pages).
  * Strategia cache-first per l'intera app shell, con versione esplicita:
- * a ogni rilascio la cache si chiama "app-v<APP_VERSION>" (1.0.3 -&gt; "app-v1.0.3")
+ * a ogni rilascio la cache si chiama "app-v<APP_VERSION>" (es. "app-v1.0.0")
  * e il file cambia byte grazie al commento qui sopra. Il nuovo worker NON
  * chiama skipWaiting() da solo: resta in attesa finche l'utente conferma
  * con "Aggiorna ora" (messaggio {type:"SKIP_WAITING"}). Alla "activate"
@@ -10,7 +10,7 @@
  * l'app funziona anche in una sottocartella (es. GitHub Pages), non solo
  * alla radice del dominio. Nessun dato dell'utente lascia il dispositivo:
  * qui vengono memorizzati solo i file statici dell'app. */
-var APP_VERSION = "1.0.3";
+var APP_VERSION = "1.0.0";
 var CACHE_VERSION = "app-v" + APP_VERSION;
 var BASE = new URL("./", self.location.href).href;
 var SHELL = [
@@ -18,17 +18,26 @@ var SHELL = [
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
-  "./src/engine/cycleAnalyticsEngine.js",
-  "./src/ui/analytics-dashboard.js",
-  "./src/platform/platform.js",
-  "./src/storage/cycleRepository.js",
+  "./manifest.json",
+  "./version.json",
+  "./cycleAnalyticsEngine.js",
+  "./analytics-dashboard.js",
+  "./clinicalReport.js",
+  "./app.js",
   "./src/engine/latexGenerator.js",
-  "./src/engine/clinicalReport.js",
-  "./src/ui/app.js",
+  "./src/storage/cycleRepository.js",
+  "./src/platform/capacitorBridge.js",
+  "./src/platform/fileShare.js",
+  "./src/platform/notificationService.js",
+  "./src/platform/nativeShell.js",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./icons/icon-maskable-512.png"
+  "./icons/icon-maskable-512.png",
+  "./screenshots/wide.png",
+  "./screenshots/narrow.png",
+  "./screenshots/screenshot-wide.png",
+  "./screenshots/screenshot-mobile.png"
 ];
 
 self.addEventListener("install", function (event) {
@@ -63,6 +72,7 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf("probe") >= 0) return;
   /* version.json e sw.js: SEMPRE rete (mai cache), cosi i controlli di
      aggiornamento vedono subito la versione pubblicata. Se la rete non
      risponde si lascia cadere la richiesta al comportamento standard. */
@@ -85,23 +95,29 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  // Asset statici: i contenuti in cache restano silenziosi offline; la rete
-  // viene consultata solo per gli asset non ancora disponibili localmente.
+  // Asset statici: prima la cache, poi la rete (aggiornando la copia).
+  // Le pagine diagnostiche non vengono mai servite dalla cache: un file
+  // test (es. probe_arch.html) deve sempre riflettere il disco corrente.
+  if (url.pathname.indexOf("probe") >= 0) return;
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (cached) {
-      if (cached) return cached;
-      return fetch(req).then(function (res) {
+      var network = fetch(req).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
           caches.open(CACHE_VERSION).then(function (cache) { cache.put(req, copy); });
-          return res;
         }
+        return res;
+      }).catch(function () { return cached; });
+      if (cached) return cached;
+      // Route profonda (es. /features/copilot): i percorsi relativi si
+      // risolvono sotto la route e darebbero 404. Serviamo il file con lo
+      // stesso nome dalla shell precache, e la sua prova di rete non deve
+      // registrare errori in console.
+      return network.then(function (res) {
+        if (res && res.ok) return res;
         var name = url.pathname.split("/").filter(Boolean).pop() || "";
         return caches.match(new URL("./" + name, BASE).href)
           .then(function (shell) { return shell || res; });
-      }).catch(function () {
-        var name = url.pathname.split("/").filter(Boolean).pop() || "";
-        return caches.match(new URL("./" + name, BASE).href);
       });
     })
   );
