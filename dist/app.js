@@ -15,7 +15,7 @@ var dataWiped = false;
 /* Versione dell'app: UNICO punto di verita' nel codice. A ogni rilascio
    aggiorna qui, in version.json ({"version": "..."}) e nel commento in
    cima a sw.js (la cache diventa "app-v" + APP_VERSION). */
-var APP_VERSION = "1.0.0";
+var APP_VERSION = "1.0.1";
 var SCHEMA_VERSION = 2;
 
 var ICONS = {
@@ -357,6 +357,10 @@ function migrate(from, to) {
   var fromV = (typeof from === "number" && isFinite(from)) ? from : (state.schemaVersion || 1);
   var toV = (typeof to === "number" && isFinite(to)) ? to : SCHEMA_VERSION;
   if (fromV >= toV) { state.schemaVersion = toV; return state; }
+  /* Copia di sicurezza PRIMA di toccare qualsiasi cosa: solo sulla chiave
+     dedicata phecFro.preMigrationBackup, mai nello stato canonico, mai
+     inviata. Se IndexedDB e' gia' la memoria, il salvataggio periodico
+     (save()/repoLoad) resta l'unica scrittura dello stato corrente. */
   try {
     var backup = {
       app: "PhecFro",
@@ -365,9 +369,6 @@ function migrate(from, to) {
       state: JSON.parse(JSON.stringify(state))
     };
     try { localStorage.setItem("phecFro.preMigrationBackup", JSON.stringify(backup)); } catch (e) { /* ignore */ }
-    if (typeof repo !== "undefined" && repo && typeof repo.saveState === "function") {
-      repo.saveState(backup.state).catch(function () { /* noop */ });
-    }
   } catch (e) { /* backup interno best-effort: la migrazione continua con i dati in memoria */ }
   if (toV >= 2 && fromV < 2) {
     /* Nessun cambio di formato tra schema 1 e 2 oltre alla pulizia legacy
@@ -414,6 +415,7 @@ function normalizeSettings() {
   if (s.theme !== "light" && s.theme !== "fuchsia" && s.theme !== "dark") s.theme = "light";
 }
 state = migrateLegacyDemoState(state);
+migrate((state && typeof state.schemaVersion === "number") ? state.schemaVersion : 1, SCHEMA_VERSION);
 normalizeSettings();
 /* IndexedDB e' la memoria canonica (src/storage/cycleRepository.js);
    localStorage resta solo come migrazione una tantum e come riserva.
@@ -443,6 +445,7 @@ function repoLoad() {
        overrides anything. */
     if (lsHasRealState && isEmptySkeleton(loaded) && !isEmptySkeleton(state)) loaded = state;
     state = migrateLegacyDemoState(loaded);
+    migrate((state && typeof state.schemaVersion === "number") ? state.schemaVersion : 1, SCHEMA_VERSION);
     return save().then(function () { return state; });
   }).catch(function () { return state; });
 }
@@ -1922,6 +1925,12 @@ function init() {
       });
       document.addEventListener("visibilitychange", function () {
         if (!document.hidden) checkForUpdate(false);
+      });
+      /* Ritorno della connessione (es. app aperta offline e poi online):
+         ricontrolla subito, forzando — l'utente e' tornato online ora,
+         quindi il throttle di 6 ore non deve nascondere l'aggiornamento. */
+      window.addEventListener("online", function () {
+        checkForUpdate(true);
       });
     }
   } catch (e) { /* noop */ }

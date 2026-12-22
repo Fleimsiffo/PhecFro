@@ -410,6 +410,60 @@ html,body{overscroll-behavior:none}
 .update-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:75;display:flex;align-items:center;gap:10px;max-width:92vw;padding:10px 12px 10px 16px;box-shadow:var(--shadow)}
 .update-banner[hidden]{display:none}
 .update-banner p{margin:0;font-size:13.5px;font-weight:700;color:var(--body-text)}
+/* 1.0.1 — spacing uniforme: pulsanti e interfacce con passi regolari.
+   Regole aggiunte in fondo al file: vincono sulle precedenti a parita di
+   specificita e uniformano altezze minime, gap e margini senza cambiare
+   colori, testi o layout. */
+.btn-primary,.btn-secondary,.btn-ghost,.btn-danger{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.25}
+.btn-primary,.btn-danger{padding:12px 22px}
+.btn-secondary,.btn-ghost{padding:11px 18px}
+.btn-primary.wide,.btn-secondary.wide,.btn-danger.wide{width:100%}
+.btn-primary.wide,.btn-secondary.wide,.btn-danger.wide{margin-top:12px}
+.week-day:focus-visible,.nav-item:focus-visible,.nav-add:focus-visible,.bottom-nav button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.ics-box .btn-row{margin-bottom:12px}
+.update-report{margin-top:12px}
+.update-report summary{cursor:pointer;font-weight:700;color:var(--body-text);padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);line-height:1.35;touch-action:manipulation;list-style:none}
+.update-report summary::-webkit-details-marker{display:none}
+.update-report summary::after{content:"▾";float:right;margin-left:12px;transition:transform .18s ease}
+.update-report[open] summary::after{transform:rotate(180deg)}
+.update-report[open] summary{border-bottom-left-radius:4px;border-bottom-right-radius:4px}
+@media(prefers-reduced-motion:reduce){.update-report summary,.update-report summary::after{transition:none}}
+.update-report summary:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.update-report-body{margin-top:12px;padding:0 2px}
+.update-report ul{margin:0;padding-left:20px;display:grid;gap:8px}
+.update-report li{line-height:1.45}
+.icon-btn,.cal-arrow,.avatar-btn{min-width:44px;min-height:44px}
+.icon-btn.small{min-width:44px;min-height:44px}
+.back-btn{min-width:44px;min-height:44px}
+.chips{gap:8px;margin-top:10px}
+.chips button,.tab,.tag,.theme-row .theme-btn{min-height:36px;display:inline-flex;align-items:center;justify-content:center}
+.tabs{gap:8px;margin:12px 0}
+.hero-actions{gap:12px;margin-top:16px}
+.btn-row{gap:12px;margin-top:12px}
+.btn-row .btn-secondary{margin-top:0}
+.daily-banner-actions{gap:8px}
+.daily-banner-actions button{min-height:36px}
+.sym-intensities{gap:10px}
+.stat-row{gap:10px}
+.bar-row{gap:10px}
+.period-row{padding:12px 2px}
+.switch-row,.theme-row,.time-row{padding:12px 2px}
+.log-datebar{gap:12px;padding:10px 12px}
+.diary-head{gap:12px;padding:12px}
+.sheet-head{gap:12px;margin-bottom:12px}
+.sheet form{gap:12px;margin:12px 0}
+.onboard-actions{gap:12px}
+.legend{gap:12px;margin:4px 2px 12px}
+.day-detail .tags{gap:8px;margin-top:10px}
+.update-banner,.install-banner{gap:12px;padding:12px 14px}
+.update-banner button,.install-banner button{
+  min-height:36px;display:inline-flex;align-items:center;justify-content:center;
+  padding:8px 14px;
+}
+@media(prefers-reduced-motion:reduce){
+  .btn-primary:active,.btn-danger:not(:disabled):active,
+  .cal-arrow:active,.nav-item:active,.nav-plus:active{transform:none}
+}
 .update-banner #updateBannerClose:focus-visible,.update-banner #updateNowBtn:focus-visible,.update-banner #updateLaterBtn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 #appUpdateNowBtn:focus-visible,#appCheckUpdateBtn:focus-visible,#updateNowBtn:focus-visible,#updateLaterBtn:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 #appInfoBox button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}

@@ -177,8 +177,13 @@ def validate() -> None:
         errors.append('sw.js CACHE_VERSION must derive from APP_VERSION ("app-v" + APP_VERSION)')
     if "SKIP_WAITING" not in sw_text:
         errors.append("sw.js misses the SKIP_WAITING listener")
-    if "./version.json" not in shell:
-        errors.append("sw.js SHELL does not precache ./version.json")
+    if "./version.json" in shell:
+        errors.append("version.json must NOT be precached (network-only in the fetch handler)")
+    if '"no-store"' not in sw_text:
+        errors.append("sw.js fetch handler must bypass cache for version.json/sw.js (no-store)")
+    index_text = (DIST / "index.html").read_text(encoding="utf-8")
+    if file_version and f"versione {file_version}</summary>" not in index_text:
+        errors.append("index.html update report must name the current version")
 
     if errors:
         fail("; ".join(errors))
