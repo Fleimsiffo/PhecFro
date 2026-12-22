@@ -139,30 +139,94 @@ var cycleRepository = (function () {
 
   function validateBackupObject(obj) {
     var errors = [];
-    if (!obj || typeof obj !== "object") return { ok: false, errors: ["Il backup non è un oggetto JSON valido."] };
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { ok: false, errors: ["Il backup non è un oggetto JSON valido."] };
     if (obj.schemaVersion !== 1 && obj.schemaVersion !== 2) errors.push("Versione schema non supportata (attese 1 o 2, trovata " + obj.schemaVersion + ").");
     if (obj.app !== BACKUP_APP) errors.push("Origine non riconosciuta (attesa «" + BACKUP_APP + "»).");
     var st = obj.state;
-    if (!st || typeof st !== "object") { errors.push("Sezione «state» mancante."); return { ok: false, errors: errors }; }
+    if (!st || typeof st !== "object" || Array.isArray(st)) { errors.push("Sezione «state» mancante."); return { ok: false, errors: errors }; }
     if (!Array.isArray(st.periods)) errors.push("«state.periods» deve essere un elenco.");
     else {
       var seen = {};
       st.periods.forEach(function (p, i) {
         if (!p || !isISODate(p.start) || !isISODate(p.end)) errors.push("Ciclo #" + (i + 1) + " senza date valide (YYYY-MM-DD).");
+        else if (p.end < p.start) errors.push("Ciclo #" + (i + 1) + " termina prima della data di inizio.");
         else if (seen[p.start]) errors.push("Ciclo duplicato con inizio " + p.start + ".");
         else seen[p.start] = true;
       });
     }
     if (!st.logs || typeof st.logs !== "object" || Array.isArray(st.logs)) errors.push("«state.logs» deve essere un oggetto data → log.");
     else {
+      var allowedSymptoms = ["Cramps", "Mal di testa", "Mal di schiena", "Gonfiore", "Acne", "Stanchezza", "Nausea", "Sensibilita seno"];
+      var activityValues = ["Nessuna", "Passeggiata", "Corsa", "Palestra", "Yoga", "Sport"];
+      var sexValues = ["Nessuno", "Solo", "Con partner"];
+      var driveValues = ["Basso", "Medio", "Alto"];
+      var dischargeValues = ["Assente", "Scarsa", "Cremosa", "Acquosa", "Chiara elastica", "Spotting"];
+      var flowValues = ["Assente", "Flusso leggero", "Flusso medio", "Flusso abbondante"];
+      var legacySchema = obj.schemaVersion === 1;
+      function finiteInRange(value, min, max) {
+        return typeof value === "number" && isFinite(value) && value >= min && value <= max;
+      }
+      function inValues(value, values) { return values.indexOf(value) >= 0; }
       Object.keys(st.logs).forEach(function (d) {
         if (!isISODate(d)) errors.push("Log con data non valida: " + d);
         var lg = st.logs[d];
-        if (!lg || typeof lg !== "object" || Array.isArray(lg)) errors.push("Log del " + d + " non è un oggetto.");
+        if (!lg || typeof lg !== "object" || Array.isArray(lg)) {
+          errors.push("Log del " + d + " non è un oggetto.");
+          return;
+        }
+        ["weight", "sleep", "water", "mood", "bbt"].forEach(function (key) {
+          if (!Object.prototype.hasOwnProperty.call(lg, key)) return;
+          var value = lg[key];
+          var valid = key === "weight" ? finiteInRange(value, 30, 200)
+            : key === "sleep" ? finiteInRange(value, 0, 16)
+            : key === "water" ? (Number.isInteger(value) && value >= 0 && value <= 16)
+            : key === "mood" ? (Number.isInteger(value) && value >= 1 && value <= 5)
+            : (typeof value === "number" && isFinite(value));
+          if (!valid) errors.push("Valore non valido per «" + key + "» nel log del " + d + ".");
+        });
+        if (Object.prototype.hasOwnProperty.call(lg, "activity") && !inValues(lg.activity, activityValues)) errors.push("Attività non valida nel log del " + d + ".");
+        if (Object.prototype.hasOwnProperty.call(lg, "sex") && !inValues(lg.sex, sexValues)) errors.push("Valore «sex» non valido nel log del " + d + ".");
+        if (Object.prototype.hasOwnProperty.call(lg, "drive") && !inValues(lg.drive, driveValues)) errors.push("Valore «drive» non valido nel log del " + d + ".");
+        if (Object.prototype.hasOwnProperty.call(lg, "discharge")) {
+          var validDischarge = inValues(lg.discharge, dischargeValues) || (legacySchema && inValues(lg.discharge, ["eggwhite", "watery"]));
+          if (!validDischarge) errors.push("Valore «discharge» non valido nel log del " + d + ".");
+        }
+        if (Object.prototype.hasOwnProperty.call(lg, "periodFlow")) {
+          var validFlow = inValues(lg.periodFlow, flowValues) || (legacySchema && inValues(lg.periodFlow, ["abbondante", "medio", "scarso"]));
+          if (!validFlow) errors.push("Valore «periodFlow» non valido nel log del " + d + ".");
+        }
+        if (Object.prototype.hasOwnProperty.call(lg, "symptoms")) {
+          if (!Array.isArray(lg.symptoms) || !lg.symptoms.every(function (s) { return typeof s === "string" && inValues(s, allowedSymptoms); })) {
+            errors.push("Sintomi non validi nel log del " + d + ".");
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(lg, "symptomIntensities")) {
+          var intensities = lg.symptomIntensities;
+          var plainObject = !!intensities && typeof intensities === "object" && !Array.isArray(intensities)
+            && (Object.getPrototypeOf(intensities) === Object.prototype || Object.getPrototypeOf(intensities) === null);
+          if (!plainObject) errors.push("Intensità dei sintomi non valide nel log del " + d + ".");
+          else Object.keys(intensities).forEach(function (name) {
+            if (!inValues(name, allowedSymptoms) || !Number.isInteger(intensities[name]) || intensities[name] < 1 || intensities[name] > 5) {
+              errors.push("Intensità del sintomo non valida nel log del " + d + ".");
+            }
+          });
+        }
+        if (Object.prototype.hasOwnProperty.call(lg, "notes") && typeof lg.notes !== "string") errors.push("Note non valide nel log del " + d + ".");
       });
     }
-    if (!st.settings || typeof st.settings !== "object") errors.push("«state.settings» mancante.");
-    if (!st.profile || typeof st.profile !== "object") errors.push("«state.profile» mancante.");
+    if (!st.settings || typeof st.settings !== "object" || Array.isArray(st.settings)) errors.push("«state.settings» deve essere un oggetto.");
+    else {
+      ["daily", "preCycle", "symptom", "fertile"].forEach(function (key) {
+        if (Object.prototype.hasOwnProperty.call(st.settings, key) && typeof st.settings[key] !== "boolean") errors.push("Impostazione «" + key + "» non valida.");
+      });
+      if (Object.prototype.hasOwnProperty.call(st.settings, "dailyTime") && (typeof st.settings.dailyTime !== "string" || !/^\d{1,2}:\d{2}$/.test(st.settings.dailyTime))) errors.push("Orario giornaliero non valido.");
+      if (Object.prototype.hasOwnProperty.call(st.settings, "theme") && !inValues(st.settings.theme, ["light", "fuchsia", "dark"])) errors.push("Tema non valido.");
+    }
+    if (!st.profile || typeof st.profile !== "object" || Array.isArray(st.profile)) errors.push("«state.profile» deve essere un oggetto.");
+    else {
+      if (Object.prototype.hasOwnProperty.call(st.profile, "name") && typeof st.profile.name !== "string") errors.push("Nome profilo non valido.");
+      if (Object.prototype.hasOwnProperty.call(st.profile, "cycleLen") && st.profile.cycleLen != null && (!Number.isInteger(st.profile.cycleLen) || st.profile.cycleLen < 21 || st.profile.cycleLen > 45)) errors.push("Durata del ciclo non valida.");
+    }
     if (errors.length === 0 && obj.schemaVersion === 1) obj.schemaVersion = 2;
     return { ok: errors.length === 0, errors: errors };
   }

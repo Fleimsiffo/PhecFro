@@ -27,6 +27,7 @@ var latexGenerator = (function () {
       .replace(/\\/g, "\\textbackslash{}")
       .replace(/([&%$#_{}])/g, "\\$1")
       .replace(/~/g, "\\textasciitilde{}")
+      .replace(/\^/g, "\\textasciicircum{}")
       .replace(/\u03bc/g, "\\textmu{}")
       .replace(/\u03c3/g, "$\\sigma$")
       .replace(/\u0394/g, "$\\Delta$")
