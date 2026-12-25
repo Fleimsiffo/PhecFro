@@ -12,14 +12,20 @@ var SYMPTOM_META = {
 var FLOW_MAP = { "Assente": 0, "Flusso leggero": 1, "Flusso medio": 2, "Flusso abbondante": 3 };
 var MUCUS_MAP = { "Assente": "dry", "Scarsa": "sticky", "Cremosa": "creamy", "Acquosa": "watery", "Chiara elastica": "eggwhite" };
 function analyticsInput() {
-  var cycles = sortedPeriods().map(function (p, i) {
+  var periods = sortedPeriods();
+  var cycles = periods.map(function (p, i) {
     var rec = {
       id: "p" + i + "-" + p.start,
       startDate: p.start,
-      endDate: p.end,
-      periodLength: diffDays(p.start, p.end) + 1
+      endDate: p.end
     };
-    if (i + 1 < sortedPeriods().length) rec.length = diffDays(p.start, sortedPeriods()[i + 1].start);
+    if (cycleAnalyticsEngine.isISODate(p.start) && cycleAnalyticsEngine.isISODate(p.end)) {
+      rec.periodLength = diffDays(p.start, p.end) + 1;
+    }
+    if (i + 1 < periods.length && cycleAnalyticsEngine.isISODate(p.start)
+        && cycleAnalyticsEngine.isISODate(periods[i + 1].start)) {
+      rec.length = diffDays(p.start, periods[i + 1].start);
+    }
     return rec;
   });
   var logs = Object.keys(state.logs).map(function (date) {
@@ -43,7 +49,12 @@ function analyticsInput() {
     if (l.notes) out.notes = l.notes;
     return out;
   });
-  return { cycles: cycles, logs: logs, today: todayISO() };
+  return {
+    cycles: cycles,
+    logs: logs,
+    today: todayISO(),
+    cycleLength: state.profile && state.profile.cycleLen
+  };
 }
 function escHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
@@ -77,14 +88,16 @@ function renderAnalyticsDashboard() {
     + ' · media pesata ' + Math.round(a.baseline.muC) + ' gg (σ ' + a.baseline.sigmaC.toFixed(1) + ')</span></div>';
   if (a.prediction) {
     var p = a.prediction;
-    html += '<p>Prossimo ciclo: <strong>' + fmt(p.nextStartMedian) + '</strong> (atteso)'
-      + '<br><span class="muted">Intervallo al 50%: ' + fmtShort(p.earliest50) + ' – ' + fmtShort(p.latest50)
-      + ' · all’80%: ' + fmtShort(p.earliest80) + ' – ' + fmtShort(p.latest80) + '</span></p>';
+    html += a.predictionNeedsRange
+      ? '<p>Prossimo ciclo: <strong>' + fmtRange(p.earliest80, p.latest80) + '</strong> (intervallo stimato all’80%)'
+      : '<p>Prossimo ciclo atteso: <strong>' + fmt(p.nextStartMedian) + '</strong>';
+    html += '<br><span class="muted">Intervallo al 50%: ' + fmtRange(p.earliest50, p.latest50)
+      + ' · all’80%: ' + fmtRange(p.earliest80, p.latest80) + '</span></p>';
   } else {
     html += '<p class="muted">Registra almeno un ciclo: useremo una previsione prudente (28 ± 2,5 giorni) finché hai pochi dati.</p>';
   }
   html += "</section>";
-  // 2) Ovulation probability curve (SVG bars)
+  // 2) Personal calendar-based ovulation estimate (SVG bars)
   var curve = a.ovulation.curve;
   var maxP = 0;
   curve.forEach(function (pt) { if (pt.probability > maxP) maxP = pt.probability; });
@@ -93,10 +106,10 @@ function renderAnalyticsDashboard() {
     var hot = pt.day === a.ovulation.expectedOvulationDay ? ' class="ov-hot"' : "";
     return '<rect x="' + (pt.day * 10 - 9) + '" y="' + (48 - h) + '" width="7" height="' + h + '"' + hot + '/>';
   }).join("");
-  html += '<section class="card analytics-card"><h3>Probabilità di ovulazione</h3>'
-    + '<p class="muted">Picco stimato al giorno ' + a.ovulation.expectedOvulationDay + ' del ciclo'
-    + (a.personalLutealLength !== 14 ? ' · fase luteale personale ' + a.personalLutealLength + ' giorni' : '') + '.</p>'
-    + '<svg class="ov-curve" viewBox="0 0 ' + (curve.length * 10 + 4) + ' 56" role="img" aria-label="Curva di probabilità di ovulazione">'
+  html += '<section class="card analytics-card"><h3>Andamento dell’ovulazione stimata</h3>'
+    + '<p class="muted">Picco statistico stimato al giorno ' + a.ovulation.expectedOvulationDay + ' del ciclo; non è una misurazione né una conferma.'
+    + (a.personalLutealLength !== 14 ? ' · calcolo personalizzato della fase luteale: ' + a.personalLutealLength + ' giorni' : '') + '</p>'
+    + '<svg class="ov-curve" viewBox="0 0 ' + (curve.length * 10 + 4) + ' 56" role="img" aria-label="Andamento statistico dell’ovulazione stimata">'
     + bars + '</svg>'
     + '<div class="ov-axis"><span>Giorno 1</span><span>Giorno ' + curve.length + '</span></div></section>';
   // 3) Top pain & symptom pattern cards

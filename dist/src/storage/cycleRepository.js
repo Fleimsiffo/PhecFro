@@ -15,9 +15,8 @@
  *   - listCycles() / putCycle(cycle) / deleteCycle(start)
  *   - listLogs()   / putLog(date, log) / deleteLog(date)
  *   - exportBackup() -> Promise<string>           validated JSON text
- *   - importBackup(text, {mode}) -> Promise<summary>
- *       mode "merge" (default): upsert by key, never duplicates;
- *       mode "replace": clear cycles/logs first, then upsert.
+ *   - importBackup(text) -> Promise<summary>
+ *       Replaces the archived state atomically after validation.
  *   - validateBackup(text) -> {ok, errors}        schema check without writes
  *
  * Backward compatibility: the UI still keeps an in-memory `state`; this
@@ -30,6 +29,7 @@ var cycleRepository = (function () {
   var LEGACY_KEY = "flo-rebuild-v1";
   var BACKUP_APP = "PhecFro";
   var BACKUP_SCHEMA = 2;
+  var cycleValidator = (typeof globalThis !== "undefined") ? globalThis.cycleAnalyticsEngine : null;
   var _db = null;
 
   function openDb() {
@@ -110,6 +110,16 @@ var cycleRepository = (function () {
   }
 
   function clearAll() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        var removable = [];
+        for (var i = 0; i < localStorage.length; i++) {
+          var key = localStorage.key(i);
+          if (key === LEGACY_KEY || String(key).indexOf("phecFro.") === 0 || String(key).indexOf("phecFro") === 0) removable.push(key);
+        }
+        removable.forEach(function (key) { localStorage.removeItem(key); });
+      }
+    } catch (e) { /* storage access failure is reported by the caller */ }
     return Promise.all([storeClear("state"), storeClear("cycles"), storeClear("logs")]);
   }
 
@@ -135,7 +145,14 @@ var cycleRepository = (function () {
   function deleteLog(date) { return storeDelete("logs", date); }
 
   /* ---------------- backup export / import (validated, no duplicates) ---------------- */
-  function isISODate(s) { return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+  function isISODate(s) {
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var parts = s.split("-").map(Number);
+    var date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(parts[0], parts[1] - 1, parts[2]);
+    return date.getUTCFullYear() === parts[0] && date.getUTCMonth() + 1 === parts[1] && date.getUTCDate() === parts[2];
+  }
 
   function validateBackupObject(obj) {
     var errors = [];
@@ -153,6 +170,9 @@ var cycleRepository = (function () {
         else if (seen[p.start]) errors.push("Ciclo duplicato con inizio " + p.start + ".");
         else seen[p.start] = true;
       });
+      if (cycleValidator && typeof cycleValidator.validateCycles === "function") {
+        cycleValidator.validateCycles(st.periods).errors.forEach(function (message) { errors.push(message); });
+      }
     }
     if (!st.logs || typeof st.logs !== "object" || Array.isArray(st.logs)) errors.push("«state.logs» deve essere un oggetto data → log.");
     else {
@@ -181,7 +201,7 @@ var cycleRepository = (function () {
             : key === "sleep" ? finiteInRange(value, 0, 16)
             : key === "water" ? (Number.isInteger(value) && value >= 0 && value <= 16)
             : key === "mood" ? (Number.isInteger(value) && value >= 1 && value <= 5)
-            : (typeof value === "number" && isFinite(value));
+            : finiteInRange(value, 30, 45);
           if (!valid) errors.push("Valore non valido per «" + key + "» nel log del " + d + ".");
         });
         if (Object.prototype.hasOwnProperty.call(lg, "activity") && !inValues(lg.activity, activityValues)) errors.push("Attività non valida nel log del " + d + ".");
@@ -250,26 +270,19 @@ var cycleRepository = (function () {
     });
   }
 
-  function importBackup(text, options) {
-    var mode = (options && options.mode === "replace") ? "replace" : "merge";
+  function importBackup(text) {
     var check = validateBackupText(text);
     if (!check.ok) return Promise.reject(new Error("Backup non valido: " + check.errors.join(" ")));
     var backup = JSON.parse(text);
     var st = backup.state;
-    var apply = function () {
-      return saveState(st).then(function () {
-        return {
-          mode: mode,
-          cycles: st.periods.length,
-          logs: Object.keys(st.logs).length,
-          exportedAt: backup.exportedAt || null
-        };
-      });
-    };
-    if (mode === "replace") {
-      return Promise.all([storeClear("cycles"), storeClear("logs")]).then(apply);
-    }
-    return apply();
+    return saveState(st).then(function () {
+      return {
+        mode: "replace",
+        cycles: st.periods.length,
+        logs: Object.keys(st.logs).length,
+        exportedAt: backup.exportedAt || null
+      };
+    });
   }
 
   return {

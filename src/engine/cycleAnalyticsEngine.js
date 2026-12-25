@@ -50,7 +50,10 @@ var cycleAnalyticsEngine = (function () {
 
   function parseISODate(iso) {
     var p = String(iso).split("-");
-    return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    var date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    return date.getTime();
   }
   function isoFromMs(ms) {
     var d = new Date(ms);
@@ -67,7 +70,52 @@ var cycleAnalyticsEngine = (function () {
     return Math.round((parseISODate(b) - parseISODate(a)) / 86400000);
   }
   function isISODate(s) {
-    return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(parseISODate(s));
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var p = s.split("-").map(Number);
+    var date = new Date(parseISODate(s));
+    return date.getUTCFullYear() === p[0] && date.getUTCMonth() + 1 === p[1] && date.getUTCDate() === p[2];
+  }
+
+  function validateCycles(cycles) {
+    var errors = [], invalid = {}, rows = [];
+    (cycles || []).forEach(function (cycle, index) {
+      var start = cycle && (cycle.startDate || cycle.start);
+      var end = cycle && (cycle.endDate || cycle.end);
+      var label = "Ciclo #" + (index + 1);
+      if (!isISODate(start)) {
+        errors.push(label + ": data di inizio inesistente o non valida.");
+        invalid[index] = true;
+        return;
+      }
+      if (end != null && !isISODate(end)) {
+        errors.push(label + ": data di fine inesistente o non valida.");
+        invalid[index] = true;
+        return;
+      }
+      if (end != null && end < start) {
+        errors.push(label + ": la fine precede l'inizio.");
+        invalid[index] = true;
+        return;
+      }
+      if (end != null && diffDaysISO(start, end) + 1 > 12) {
+        errors.push(label + ": il periodo supera 12 giorni.");
+        invalid[index] = true;
+        return;
+      }
+      rows.push({ index: index, start: start, end: end });
+    });
+    rows.sort(function (a, b) { return a.start.localeCompare(b.start); });
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].end == null) continue;
+      for (var j = i + 1; j < rows.length && rows[j].start <= rows[i].end; j++) {
+        if (rows[j].end == null || rows[j].end >= rows[i].start) {
+          invalid[rows[i].index] = true;
+          invalid[rows[j].index] = true;
+          errors.push("I cicli #" + (rows[i].index + 1) + " e #" + (rows[j].index + 1) + " si sovrappongono.");
+        }
+      }
+    }
+    return { valid: errors.length === 0, errors: errors, invalidIndices: invalid };
   }
 
   /* ---------------- small numeric helpers ---------------- */
@@ -101,34 +149,35 @@ var cycleAnalyticsEngine = (function () {
   }
   function round1(x) { return Math.round(x * 10) / 10; }
 
-  /* ---------------- A1 · missed-log detection ----------------
-     A cycle longer than 1.75x the median is far more likely to be two
-     cycles with one unlogged bleed than a single very long cycle. */
+  /* ---------------- A1 · isolated cycle outlier detection ----------------
+     A single unusually short or long interval is excluded from prediction
+     only when the rest of the history is regular; all source records remain. */
   function detectMissedLogs(records) {
     var sorted = records.slice().sort(function (a, b) {
       return parseISODate(a.startDate) - parseISODate(b.startDate);
     });
-    var lengths = [];
+    var intervals = [];
     sorted.forEach(function (r, i) {
       var len = typeof r.length === "number" && r.length > 0
         ? r.length
         : i + 1 < sorted.length ? diffDaysISO(r.startDate, sorted[i + 1].startDate) : null;
-      if (len) lengths.push(len);
+      if (len) intervals.push({ index: i, length: len });
     });
-    var med = lengths.length >= 3 ? median(lengths) : 0;
     return sorted.map(function (r, i) {
       var len = typeof r.length === "number" && r.length > 0
         ? r.length
         : i + 1 < sorted.length ? diffDaysISO(r.startDate, sorted[i + 1].startDate) : null;
-      var flagged = !r.isExcludedOutlier && med > 0 && len !== null && len > 1.75 * med &&
-        // a single gap among otherwise regular cycles = likely missed log;
-        // a history that is irregular throughout should not have its
-        // longest cycle silently discarded
-        lengths.filter(function (x) { return x <= 1.75 * med; }).length >= 3 &&
-        // and the rest of the history must look broadly regular, otherwise
-        // the long cycle is part of the user's genuine variability
-        lengths.filter(function (x) { return x <= 1.75 * med; })
-          .every(function (x) { return x >= 21 && x <= 35; });
+      var otherIntervals = intervals.filter(function (item) {
+        return item.index !== i && !sorted[item.index].isExcludedOutlier;
+      });
+      var otherLengths = otherIntervals.map(function (item) { return item.length; });
+      var med = otherLengths.length ? median(otherLengths) : 0;
+      var regularHistory = otherLengths.length >= 3 && otherLengths.every(function (x) {
+        return x >= 21 && x <= 35;
+      });
+      var isolatedOutlier = len !== null && regularHistory &&
+        ((len < 21 && len < med * 0.8) || (len > 35 && len > med * 1.25));
+      var flagged = !r.isExcludedOutlier && isolatedOutlier;
       var out = {
         id: r.id, startDate: r.startDate, endDate: r.endDate,
         periodLength: r.periodLength
@@ -152,10 +201,11 @@ var cycleAnalyticsEngine = (function () {
   }
 
   /* ---------------- A2 · exponentially weighted baseline ---------------- */
-  function weightedBaseline(lengths) {
-    var valid = lengths.filter(function (x) { return typeof x === "number" && x > 0; });
+  function weightedBaseline(lengths, priorMu) {
+    var valid = lengths.filter(function (x) { return typeof x === "number" && isFinite(x) && x > 0; });
     if (valid.length < 2) {
-      return { muC: PRIOR_MU, sigmaC: PRIOR_SIGMA, weights: [], used: valid.length, prior: true };
+      var fallback = (typeof priorMu === "number" && isFinite(priorMu) && priorMu >= 21 && priorMu <= 45) ? priorMu : PRIOR_MU;
+      return { muC: fallback, sigmaC: PRIOR_SIGMA, weights: [], used: valid.length, prior: true };
     }
     var win = valid.slice(-MAX_WINDOW);
     var halfLife = 4; // recent cycles weigh about twice a 4-cycles-ago one
@@ -217,12 +267,13 @@ var cycleAnalyticsEngine = (function () {
     }
     var lo50 = quantileOf(0.25), hi50 = quantileOf(0.75);
     var lo80 = quantileOf(0.10), hi80 = quantileOf(0.90);
+    var medianDay = quantileOf(0.50);
     return {
       earliest50: addDaysISO(lastStartISO, lo50),
       latest50: addDaysISO(lastStartISO, hi50),
       earliest80: addDaysISO(lastStartISO, lo80),
       latest80: addDaysISO(lastStartISO, hi80),
-      nextStartMedian: addDaysISO(lastStartISO, Math.round(mu)),
+      nextStartMedian: addDaysISO(lastStartISO, medianDay),
       probabilityStartedByNow: clamp(1 - tail, 0, 1)
     };
   }
@@ -248,7 +299,10 @@ var cycleAnalyticsEngine = (function () {
   function confirmOvulation(logs, cycleStartISO) {
     var byDate = {};
     logs.forEach(function (l) { byDate[l.date] = l; });
-    var temps = logs.filter(function (l) { return typeof l.basalBodyTemp === "number"; })
+    var temps = logs.filter(function (l) {
+      return typeof l.basalBodyTemp === "number" && isFinite(l.basalBodyTemp)
+        && l.basalBodyTemp >= 30 && l.basalBodyTemp <= 45;
+    })
       .map(function (l) { return { date: l.date, temp: l.basalBodyTemp }; })
       .sort(function (a, b) { return parseISODate(a.date) - parseISODate(b.date); });
     if (temps.length < 9) return null;
@@ -523,7 +577,10 @@ var cycleAnalyticsEngine = (function () {
       return parseISODate(a.startDate) - parseISODate(b.startDate);
     });
     for (var i = 0; i + 1 < sorted.length; i++) {
-      var conf = confirmOvulation(logs, sorted[i].startDate);
+      var cycleLogs = logs.filter(function (log) {
+        return log.date >= sorted[i].startDate && log.date < sorted[i + 1].startDate;
+      });
+      var conf = confirmOvulation(cycleLogs, sorted[i].startDate);
       var luteal = lutealLengthFromConfirmation(conf, sorted[i + 1].startDate);
       if (luteal !== null && luteal < 10) {
         notes.push({
@@ -568,15 +625,19 @@ var cycleAnalyticsEngine = (function () {
   /* ---------------- orchestration ---------------- */
   function analyse(input) {
     var recordsIn = (input && input.cycles) || [];
-    var logs = (input && input.logs) || [];
-    var today = (input && input.today) || isoFromMs(Date.now());
-    var records = detectMissedLogs(recordsIn);
+    var validation = validateCycles(recordsIn);
+    var recordsForMath = recordsIn.filter(function (_, index) { return !validation.invalidIndices[index]; });
+    var logs = ((input && input.logs) || []).filter(function (log) { return log && isISODate(log.date); });
+    var today = (input && isISODate(input.today)) ? input.today : isoFromMs(Date.now());
+    var records = detectMissedLogs(recordsForMath);
     var valid = records.filter(function (r) { return !r.isExcludedOutlier; });
     var lengths = valid.map(function (r) { return r.length; })
-      .filter(function (x) { return typeof x === "number" && x > 0; });
-    var baseline = weightedBaseline(lastN(lengths, MAX_WINDOW));
+      .filter(function (x) { return typeof x === "number" && isFinite(x) && x > 0; });
+    var baseline = weightedBaseline(lastN(lengths, MAX_WINDOW), input && input.cycleLength);
     var cld = cycleLengthDifference(lengths);
     var variability = classifyVariability(cld);
+    var periodLengths = valid.map(function (r) { return r.periodLength; })
+      .filter(function (x) { return typeof x === "number" && isFinite(x) && x > 0; });
 
     var sorted = valid.slice().sort(function (a, b) {
       return parseISODate(a.startDate) - parseISODate(b.startDate);
@@ -588,7 +649,10 @@ var cycleAnalyticsEngine = (function () {
     // personal luteal length: median of confirmed cycles, else 14
     var luteals = [];
     for (var i = 0; i + 1 < sorted.length; i++) {
-      var conf = confirmOvulation(logs, sorted[i].startDate);
+      var cycleLogs = logs.filter(function (log) {
+        return log.date >= sorted[i].startDate && log.date < sorted[i + 1].startDate;
+      });
+      var conf = confirmOvulation(cycleLogs, sorted[i].startDate);
       var ll = lutealLengthFromConfirmation(conf, sorted[i + 1].startDate);
       if (ll !== null) luteals.push(ll);
     }
@@ -605,10 +669,14 @@ var cycleAnalyticsEngine = (function () {
 
     return {
       baseline: baseline,
+      averageCycleLength: lengths.length ? mean(lengths) : null,
+      periodLength: periodLengths.length ? median(periodLengths) : 5,
       variability: { cld: cld, level: variability },
       records: records,
       validCycles: valid.length,
       prediction: prediction,
+      predictionNeedsRange: variability !== "low",
+      dataIssues: validation.errors,
       ovulation: ov,
       personalLutealLength: personalLuteal,
       patterns: patterns,
@@ -634,8 +702,10 @@ var cycleAnalyticsEngine = (function () {
     symptomCooccurrence: symptomCooccurrence,
     detectAnomalies: detectAnomalies,
     analyse: analyse,
+    validateCycles: validateCycles,
+    isISODate: isISODate,
     helpers: {
-      parseISODate: parseISODate, addDaysISO: addDaysISO, diffDaysISO: diffDaysISO,
+      parseISODate: parseISODate, addDaysISO: addDaysISO, diffDaysISO: diffDaysISO, isISODate: isISODate,
       median: median, mean: mean, stddev: stddev, percentile: percentile, normCdf: normCdf
     }
   };

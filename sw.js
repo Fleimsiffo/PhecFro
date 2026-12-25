@@ -1,6 +1,6 @@
-/* PhecFro service worker — versione 1.0.4 (aggiornamento in-app su GitHub Pages).
+/* PhecFro service worker — versione 1.0.8.
  * Strategia cache-first per l'intera app shell, con versione esplicita:
- * a ogni rilascio la cache si chiama "app-v<APP_VERSION>" (1.0.4 -&gt; "app-v1.0.4")
+ * a ogni rilascio la cache si chiama "app-v<APP_VERSION>".
  * e il file cambia byte grazie al commento qui sopra. Il nuovo worker NON
  * chiama skipWaiting() da solo: resta in attesa finche l'utente conferma
  * con "Aggiorna ora" (messaggio {type:"SKIP_WAITING"}). Alla "activate"
@@ -10,7 +10,7 @@
  * l'app funziona anche in una sottocartella (es. GitHub Pages), non solo
  * alla radice del dominio. Nessun dato dell'utente lascia il dispositivo:
  * qui vengono memorizzati solo i file statici dell'app. */
-var APP_VERSION = "1.0.4";
+var APP_VERSION = "1.0.8";
 var CACHE_VERSION = "app-v" + APP_VERSION;
 var BASE = new URL("./", self.location.href).href;
 var SHELL = [
@@ -19,6 +19,7 @@ var SHELL = [
   "./styles.css",
   "./manifest.webmanifest",
   "./src/engine/cycleAnalyticsEngine.js",
+  "./src/engine/cycleAnalyticsEngine.test.js",
   "./src/ui/analytics-dashboard.js",
   "./src/platform/platform.js",
   "./src/storage/cycleRepository.js",

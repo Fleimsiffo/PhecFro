@@ -10,14 +10,17 @@ Dalla cartella `app/`:
 python build.py
 ```
 
-La build ricrea `app/dist/` copiando soltanto i file di produzione dichiarati
+La build elimina e ricrea `app/dist/` copiando soltanto i file di produzione dichiarati
 in `build.py`: HTML, CSS, JavaScript in `src/`, manifest, icone e uno
-screenshot wide e uno narrow. Non usa npm, bundler o dipendenze esterne.
+screenshot wide e uno narrow. Non mettere dati o file personali in `dist/`: vengono cancellati. Non usa npm, bundler o dipendenze esterne.
 La validazione controlla dimensioni PNG, riferimenti locali, shell offline,
 versione dell'app e hash CSP dello script inline `<base>`.
 
-Versione cache corrente del service worker: `phecFro-v7-pwa79`. A ogni
-modifica della shell pubblicata va alzata `CACHE_VERSION` in `sw.js`.
+Versione applicazione corrente: `1.0.8`; la cache del service worker è
+`app-v1.0.8` (derivata da `APP_VERSION`). Il service worker usa cache-first
+per aprire offline, ma `sw.js` e `version.json` vengono richiesti senza cache;
+una nuova shell resta in attesa e viene applicata dopo conferma, senza toccare i dati.
+A ogni modifica della shell pubblicata aggiorna `APP_VERSION` in `src/ui/app.js`, `sw.js` e `version.json`.
 
 ## Publish
 

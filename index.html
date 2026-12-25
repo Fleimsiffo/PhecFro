@@ -6,7 +6,7 @@
 <title>PhecFro — Oggi</title>
 <meta name="theme-color" content="#ff5a8a">
 <meta name="description" content="PhecFro: diario personale offline del ciclo, con previsioni, calendario, log giornaliero e report. Nessun account, nessun dato inviato online.">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="PhecFro — Oggi">
 <meta property="og:description" content="PhecFro: diario personale offline del ciclo. Nessun account, nessun dato inviato online.">
@@ -35,12 +35,13 @@
 <div class="phone">
   <header class="topbar" id="topbar">
     <button type="button" class="avatar-btn" id="avatarBtn" aria-label="Profilo e report"><span class="avatar" id="avatarInitial">F</span></button>
-    <div class="top-title"><span class="logo-dot"></span>PhecFro</div>
+    <div class="top-title"><span class="logo-dot" aria-hidden="true"></span>PhecFro</div>
     <button type="button" class="icon-btn" id="calBtn" aria-label="Calendario">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
     </button>
   </header>
 
+  <div class="cycle-data-warning card" id="cycleDataWarning" hidden role="status" aria-live="polite"></div>
   <div class="legacy-demo-notice card" id="legacyDemoNotice" hidden role="status">
     <p><strong>Dati di esempio trovati.</strong> Alcune voci sembrano dati dimostrativi della versione precedente. Puoi eliminarle senza toccare i tuoi dati.</p>
     <button type="button" class="btn-secondary" id="removeDemoBtn">Elimina dati di esempio</button>
@@ -85,7 +86,7 @@
         <button type="button" class="mini-add" id="openLogBtn" aria-label="Apri registra sintomi">+</button>
       </article>
       <article class="insight-card blue" id="expectCard">
-        <div class="insight-top"><span class="chip-ico" data-ico="sparkle"></span><strong>Sintomi previsti</strong></div>
+        <div class="insight-top"><span class="chip-ico" data-ico="sparkle"></span><strong>Fase e stime</strong></div>
         <p id="expectText"></p>
         <button type="button" class="link-btn" data-go="diary">Vedi il Diario →</button>
       </article>
@@ -95,13 +96,13 @@
         <button type="button" class="link-btn" data-go="calendar">Vedi il calendario →</button>
       </article>
       <article class="insight-card peach">
-        <div class="insight-top"><span class="chip-ico" data-ico="heart"></span><strong>Mood &amp; energy</strong></div>
+        <div class="insight-top"><span class="chip-ico" data-ico="heart"></span><strong>Umore ed energia</strong></div>
         <p id="moodCardText"></p>
         <button type="button" class="link-btn" id="moodLogBtn">Registra l'umore</button>
       </article>
     </div>
 
-    <section class="section-head"><h2>Graphs &amp; Reports</h2><button type="button" class="link-btn" data-go="profile">Vedi tutti i report →</button></section>
+    <section class="section-head"><h2>Grafici e resoconti</h2><button type="button" class="link-btn" data-go="profile">Vedi tutti i report →</button></section>
 
     <section class="card">
       <div class="stat-row">
@@ -124,11 +125,13 @@
       <button class="cal-arrow" id="calNextMonth" type="button" aria-label="Mese successivo"></button>
     </div>
     <div class="legend">
-      <span><i class="leg period"></i>Ciclo</span>
-      <span><i class="leg fertile"></i>Finestra fertile</span>
-      <span><i class="leg ovulation"></i>Ovulazione stimata</span>
-      <span><i class="leg predicted"></i>Ciclo previsto</span>
+      <span><i class="leg period" aria-hidden="true">●</i>Ciclo</span>
+      <span><i class="leg fertile" aria-hidden="true">△</i>Finestra fertile</span>
+      <span><i class="leg ovulation" aria-hidden="true">✦</i>Ovulazione stimata</span>
+      <span><i class="leg predicted" aria-hidden="true">◌</i>Ciclo previsto</span>
+      <span><i class="leg logged" aria-hidden="true">•</i>Dati registrati</span>
     </div>
+    <p class="muted small-note calendar-help">I simboli distinguono le stime dai dati che hai registrato.</p>
     <div id="calendarMonths"></div>
     <div class="day-detail card" id="dayDetail"></div>
     <div class="spacer"></div>
@@ -144,11 +147,12 @@
       <button type="button" class="icon-btn small" id="logNext" aria-label="Giorno successivo">›</button>
     </div>
     <p class="muted center" id="logDateLabel"></p>
+    <button type="button" class="btn-primary wide log-save-top" id="saveLogBtn">Salva la giornata</button>
+    <p class="muted small-note log-hint">Per registrare un sintomo: toccalo qui sotto e salva. Bastano 3 tocchi, compreso l'apertura del registro.</p>
     <div id="logRows"></div>
     <label class="card notes-card">Note del giorno
       <textarea id="logNotes" rows="3" placeholder="Scrivi come ti sei sentita…"></textarea>
     </label>
-    <button type="button" class="btn-primary wide" id="saveLogBtn">Salva la giornata</button>
     <div class="spacer"></div>
   </main>
 
@@ -187,7 +191,7 @@
     </section>
 
     <section class="card">
-      <h2>Graphs &amp; Reports</h2>
+      <h2>Grafici e resoconti</h2>
       <div class="stat-row">
         <div><strong id="statAvgCycle">—</strong><span>Ciclo medio</span></div>
         <div><strong id="statRegularity">—</strong><span>Regolarità</span></div>
@@ -201,6 +205,13 @@
     <section class="card">
       <h3>Ricorrenza dei sintomi</h3>
       <div id="symptomChart"></div>
+    </section>
+
+    <section class="card source-card">
+      <h3>Fonti e limiti delle stime</h3>
+      <p>Le date e la finestra fertile sono stime di calendario: non confermano l'ovulazione e non sono un metodo contraccettivo.</p>
+      <p><a href="https://www.nhs.uk/conditions/contraception/natural-family-planning/" target="_blank" rel="noopener noreferrer">NHS · Natural family planning</a></p>
+      <p><a href="https://www.nhs.uk/conditions/period-pain/" target="_blank" rel="noopener noreferrer">NHS · Period pain</a></p>
     </section>
 
 <div id="insightsDashboard"></div>
@@ -219,20 +230,23 @@
           <button type="button" class="theme-btn" data-theme="fuchsia" aria-label="Tema fucsia">Fucsia</button><button type="button" class="theme-btn" data-theme="dark" aria-label="Tema scuro">Scuro</button>
         </span>
       </div>
-      <label class="switch-row"><span>Registro giornaliero sintomi</span><input type="checkbox" id="setDailyReminder"></label>
+      <p class="muted small-note reminder-help">Ad app chiusa, le notifiche locali funzionano nell'app installata se hai dato il permesso. Nel browser, importa il file .ics nel calendario: avvisi e notifiche dipendono dalle impostazioni di quel calendario.</p>
+      <label class="switch-row"><span>Registro giornaliero sintomi<small>Nell'app installata: notifica locale all'ora scelta; nel browser serve importare il file .ics.</small></span><input type="checkbox" id="setDailyReminder"></label>
       <label class="time-row"><span>Ora promemoria giornaliero</span><input type="time" id="setDailyTime" value="20:30"></label>
-      <label class="switch-row"><span>Promemoria inizio ciclo<small>2 giorni prima del ciclo previsto</small></span><input type="checkbox" id="setPreCycle"></label>
-      <label class="switch-row"><span>Finestra fertile<small>All'inizio della finestra fertile stimata</small></span><input type="checkbox" id="setFertileReminder"></label>
-      <label class="switch-row"><span>Promemoria sintomi</span><input type="checkbox" id="setSymptomReminder"></label>
+      <label class="switch-row"><span>Promemoria inizio ciclo<small>Nell'app installata: notifica locale 2 giorni prima della data stimata.</small></span><input type="checkbox" id="setPreCycle"></label>
+      <label class="switch-row"><span>Finestra fertile<small>Nell'app installata: notifica locale all'inizio della finestra stimata.</small></span><input type="checkbox" id="setFertileReminder"></label>
+      <label class="switch-row"><span>Promemoria sintomi<small>Nell'app installata: notifica locale; nel browser importa l'evento .ics.</small></span><input type="checkbox" id="setSymptomReminder"></label>
       <div class="ics-box">
         <h4>Imposta promemoria giornaliero</h4>
-        <p class="muted">Evento “Apri l'app”, ogni giorno all'ora scelta.</p>
+        <p class="muted">Evento di calendario giornaliero all'ora scelta.</p>
         <label class="time-row"><span>Orario del promemoria</span><input type="time" id="icsTime" value="20:30"></label>
         <div class="btn-row center">
-          <button type="button" class="btn-secondary" id="icsDownloadBtn">Scarica promemoria (.ics)</button>
+          <button type="button" class="btn-secondary" id="icsDownloadBtn">Scarica promemoria giornaliero (.ics)</button>
+          <button type="button" class="btn-secondary" id="symptomIcsDownloadBtn">Scarica promemoria sintomi (.ics)</button>
         </div>
-        <p class="muted small-note">Apri il file scaricato e tocca “Aggiungi”.</p>
+        <p class="muted small-note">Importa il file nel calendario e conferma l'aggiunta; l'evento si ripete ogni giorno.</p>
         <p class="muted small-note" id="icsStatus" role="status"></p>
+        <p class="muted small-note" id="symptomIcsStatus" role="status"></p>
       </div>
       <div class="btn-row center">
         <button type="button" class="btn-ghost" id="exportBtn">Esporta i miei dati</button>
@@ -271,13 +285,15 @@
         </div>
         <p class="muted small-note">L'aggiornamento non cancella i tuoi dati.</p>
         <details class="update-report" id="updateReport">
-          <summary>Resoconto dell’ultimo aggiornamento — versione 1.0.4</summary>
+          <summary>Resoconto dell’ultimo aggiornamento — versione 1.0.8</summary>
           <div class="update-report-body">
-            <p class="small-note">La versione 1.0.4 mostra un cuoricino nel calendario nei giorni in cui hai registrato rapporti sessuali con un partner.</p>
+            <p class="small-note">La versione 1.0.8 rende più chiari gli avvisi sui dati, i promemoria e i limiti delle stime.</p>
             <ul>
-              <li>Il cuore compare sulla data del log “Con partner”; le registrazioni “Solo” non vengono indicate come rapporti con partner.</li>
-              <li>Il cuore è visibile anche agli screen reader tramite il nome accessibile del giorno.</li>
-              <li>La versione dell’app e la cache offline sono aggiornate alla 1.0.4; i dati salvati restano invariati.</li>
+              <li>Con cicli variabili viene mostrata una finestra di previsione, non una data certa; i cicli anomali isolati non determinano da soli la baseline.</li>
+              <li>Le date di ciclo inesistenti o sovrapposte sono rifiutate nei nuovi inserimenti e nei backup; eventuali dati già salvati restano presenti e vengono segnalati.</li>
+              <li>La temperatura basale è facoltativa e viene inclusa nei backup; l'app la usa per una stima personale, non per confermare l'ovulazione.</li>
+              <li>I promemoria sintomi usano notifiche locali nell'app nativa; nel browser importa l'evento giornaliero .ics nel calendario.</li>
+              <li>Previsioni e date restano stime personali: non sono un metodo contraccettivo né un consiglio medico.</li>
             </ul>
           </div>
         </details>
@@ -302,6 +318,7 @@
     <form id="periodForm">
       <label>Inizio<input type="date" id="pStart" required></label>
       <label>Fine<input type="date" id="pEnd" required></label>
+      <p class="period-form-error" id="periodFormError" hidden role="alert" aria-live="assertive"></p>
       <button class="btn-primary wide" id="periodSubmit" type="submit">Aggiungi questo ciclo</button>
       <button class="btn-danger wide" id="periodDelete" type="button" hidden>Elimina questo ciclo</button>
     </form>

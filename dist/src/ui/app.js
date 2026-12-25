@@ -15,7 +15,7 @@ var dataWiped = false;
 /* Versione dell'app: UNICO punto di verita' nel codice. A ogni rilascio
    aggiorna qui, in version.json ({"version": "..."}) e nel commento in
    cima a sw.js (la cache diventa "app-v" + APP_VERSION). */
-var APP_VERSION = "1.0.4";
+var APP_VERSION = "1.0.8";
 var SCHEMA_VERSION = 2;
 
 var ICONS = {
@@ -25,6 +25,7 @@ var ICONS = {
   heart: '<path d="M12 20.5C7.2 16.6 3 13.4 3 9.4A4.8 4.8 0 0 1 12 6.1a4.8 4.8 0 0 1 9 3.3c0 4-4.2 7.2-9 11.1z"/>',
   venus: '<circle cx="12" cy="9" r="5"/><path d="M12 14v7M9.5 18h5"/>',
   scale: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M7.5 14.5a4.5 4.5 0 0 1 9 0"/><path d="M12 14.5l1.8-1.8"/>',
+  thermometer: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0Z"/><path d="M12 11v7"/>',
   moon: '<path d="M20.5 13A8.5 8.5 0 1 1 11 3.5a7 7 0 0 0 9.5 9.5z"/>',
   droplet: '<path d="M12 3s6 6.6 6 10.8A6 6 0 0 1 6 13.8C6 9.6 12 3 12 3z"/>',
   pulse: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
@@ -63,6 +64,12 @@ function diffDays(a, b) {
 }
 function fmt(iso) { var d = parseISO(iso); return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear(); }
 function fmtShort(iso) { var d = parseISO(iso); return d.getDate() + " " + MONTHS[d.getMonth()]; }
+function fmtRange(start, end) {
+  var first = parseISO(start), last = parseISO(end);
+  return first.getFullYear() === last.getFullYear()
+    ? fmtShort(start) + " – " + fmtShort(end)
+    : fmt(start) + " – " + fmt(end);
+}
 function todayISO() { return isoOf(new Date()); }
 
 /* ---------- PWA / install banner ---------- */
@@ -458,11 +465,18 @@ function repoLoad() {
     state = migrateLegacyDemoState(loaded);
     migrate((state && typeof state.schemaVersion === "number") ? state.schemaVersion : 1, SCHEMA_VERSION);
     return save().then(function () { return state; });
-  }).catch(function () { return state; });
+  }).catch(function (error) {
+    try {
+      toast("Caricamento dei dati sul dispositivo non riuscito: " + (error && error.message ? error.message : "riprova"));
+    } catch (e) { /* toast unavailable */ }
+    return state;
+  });
 }
 function rerenderAll() {
+  invalidateCycleAnalysis();
   try { if (typeof renderToday === "function") renderToday(); } catch (e) { /* noop */ }
   try { if (typeof renderProfile === "function") renderProfile(); } catch (e) { /* noop */ }
+  try { renderCycleDataWarning(); } catch (e) { /* noop */ }
   try { if (typeof renderCalendar === "function") renderCalendar(); } catch (e) { /* noop */ }
   try { if (typeof renderDiary === "function") renderDiary(); } catch (e) { /* noop */ }
 }
@@ -487,6 +501,7 @@ var calCenter = todayISO().slice(0, 7) + "-01";
 var saveInFlight = null;
 function save() {
   if (dataWiped) return Promise.resolve();
+  invalidateCycleAnalysis();
   var snapshot = state;
   var idbWriteSucceeded = false;
   function persistFallback() {
@@ -527,43 +542,80 @@ function save() {
 
 /* ---------- cycle maths ---------- */
 function sortedPeriods() { return state.periods.slice().sort(function (a, b) { return a.start.localeCompare(b.start); }); }
-function intervals() {
-  var p = sortedPeriods(), out = [], i;
-  for (i = 1; i < p.length; i++) out.push(diffDays(p[i - 1].start, p[i].start));
-  return out;
+var cycleAnalysisCache = null;
+function invalidateCycleAnalysis() { cycleAnalysisCache = null; }
+function cycleAnalysis() {
+  if (!cycleAnalysisCache) cycleAnalysisCache = cycleAnalyticsEngine.analyse(analyticsInput());
+  return cycleAnalysisCache;
+}
+function renderCycleDataWarning() {
+  var warning = $("#cycleDataWarning");
+  if (!warning) return;
+  var issues = cycleAnalysis().dataIssues;
+  warning.hidden = issues.length === 0;
+  warning.textContent = issues.length
+    ? "Alcune date dei cicli salvati non sono valide o si sovrappongono. I dati sono stati mantenuti; correggili dal calendario. " + issues.join(" ")
+    : "";
 }
 function stats() {
-  var iv = intervals();
-  var durations = sortedPeriods().map(function (p) { return diffDays(p.start, p.end) + 1; });
-  function avg(a) { return a.length ? a.reduce(function (s, v) { return s + v; }, 0) / a.length : null; }
-  function median(a) {
-    if (!a.length) return null;
-    var s = a.slice().sort(function (x, y) { return x - y; });
-    var m = Math.floor(s.length / 2);
-    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-  }
-  var cycleLen = state.profile.cycleLen;
-  var source = "personalizzato";
-  if (!cycleLen) {
-    var v = iv.length >= 3 ? median(iv) : avg(iv);
-    cycleLen = v ? Math.round(v) : 28;
-    source = iv.length ? "dai tuoi cicli registrati" : "valore standard 28 giorni";
-  }
-  var medDur = median(durations);
-  var periodLen = medDur ? Math.round(medDur) : 5;
-  var regularity = "Da completare";
-  if (iv.length >= 2) {
-    var range = Math.max.apply(null, iv) - Math.min.apply(null, iv);
-    regularity = range <= 4 ? "Regolare" : (range <= 8 ? "Abbastanza regolare" : "Variabile");
-  }
-  return { intervals: iv, durations: durations, avgCycle: iv.length ? avg(iv) : null, cycleLen: cycleLen, periodLen: periodLen, regularity: regularity, source: source, count: sortedPeriods().length };
+  var analysis = cycleAnalysis();
+  var periods = analysis.records.slice().sort(function (a, b) { return a.startDate.localeCompare(b.startDate); });
+  var iv = [];
+  var durations = [];
+  periods.forEach(function (period, index) {
+    if (cycleAnalyticsEngine.isISODate(period.startDate) && cycleAnalyticsEngine.isISODate(period.endDate)) {
+      var duration = diffDays(period.startDate, period.endDate) + 1;
+      if (duration > 0) durations.push(duration);
+    }
+    if (index + 1 < periods.length && cycleAnalyticsEngine.isISODate(periods[index + 1].startDate)) {
+      iv.push(diffDays(period.startDate, periods[index + 1].startDate));
+    }
+  });
+  var cycleLen = Math.round(analysis.baseline.muC);
+  var regularity = analysis.variability.level === "low" ? "Regolare"
+    : analysis.variability.level === "moderate" ? "Abbastanza regolare"
+    : analysis.variability.level === "high" ? "Variabile" : "Da completare";
+  var source = state.profile.cycleLen != null && analysis.baseline.prior ? "personalizzato"
+    : analysis.baseline.prior ? "valore standard 28 giorni" : "dai tuoi cicli registrati";
+  return {
+    intervals: iv,
+    durations: durations,
+    avgCycle: analysis.averageCycleLength,
+    cycleLen: cycleLen,
+    periodLen: Math.round(analysis.periodLength),
+    regularity: regularity,
+    source: source,
+    count: periods.length,
+    prediction: analysis.prediction,
+    predictionNeedsRange: analysis.predictionNeedsRange
+  };
 }
-function lastStart() { var p = sortedPeriods(); return p.length ? p[p.length - 1].start : null; }
-function nextStart() { var ls = lastStart(), st = stats(); return ls ? isoOf(addDays(parseISO(ls), st.cycleLen)) : null; }
-function predictedStarts(upToISO) {
-  var out = [], s = nextStart(), st = stats(), guard = 0;
-  while (s && s <= upToISO && guard++ < 36) { out.push(s); s = isoOf(addDays(parseISO(s), st.cycleLen)); }
+function lastStart() {
+  var records = cycleAnalysis().records.slice().sort(function (a, b) { return a.startDate.localeCompare(b.startDate); });
+  return records.length ? records[records.length - 1].startDate : null;
+}
+function nextStart() {
+  var prediction = cycleAnalysis().prediction;
+  return prediction ? prediction.nextStartMedian : null;
+}
+function predictionWindows(upToISO) {
+  var st = stats(), p = st.prediction, out = [], step = 0;
+  if (!p) return out;
+  while (step < 36) {
+    var shift = step * st.cycleLen;
+    var first = isoOf(addDays(parseISO(p.earliest80), shift));
+    if (first > upToISO) break;
+    out.push({
+      start: first,
+      end: isoOf(addDays(parseISO(p.latest80), shift)),
+      median: isoOf(addDays(parseISO(p.nextStartMedian), shift))
+    });
+    step++;
+  }
   return out;
+}
+function predictedStarts(upToISO) {
+  return predictionWindows(upToISO).map(function (window) { return window.median; });
 }
 /* Date per i promemoria locali (solo lettura delle stime già calcolate):
    prossimo inizio previsto >= oggi; finestra fertile = ovulazione stimata
@@ -581,64 +633,88 @@ function reminderForecast() {
   return { nextPeriodStart: ns, fertileStart: isoOf(addDays(parseISO(ov), -5)) };
 }
 function refreshReminders() {
-  try {
-    var ns = (typeof notificationService !== "undefined") ? notificationService : null;
-    if (!ns || typeof ns.scheduleReminders !== "function" || !ns.isNative()) return;
-    var f = reminderForecast();
-    ns.scheduleReminders({
-      settings: state.settings,
-      nextPeriodStart: f.nextPeriodStart,
-      fertileStart: f.fertileStart
-    });
-  } catch (e) { /* promemoria mai bloccanti per l'UI */ }
+  var ns = (typeof notificationService !== "undefined") ? notificationService : null;
+  if (!ns || typeof ns.scheduleReminders !== "function" || !ns.isNative()) return Promise.resolve({ native: false });
+  var f = reminderForecast();
+  var input = { settings: state.settings, nextPeriodStart: f.nextPeriodStart, fertileStart: f.fertileStart };
+  var enabled = !!(state.settings.daily || state.settings.symptom || state.settings.preCycle || state.settings.fertile);
+  var permission = enabled ? ns.ensurePermission().then(function (granted) {
+    if (!granted) throw new Error("Permesso notifiche non concesso.");
+  }) : Promise.resolve();
+  return permission.then(function () { return ns.scheduleReminders(input); }).catch(function (error) {
+    toast("Promemoria non programmato: " + (error && error.message ? error.message : error));
+    return { native: true, scheduled: 0, error: error };
+  });
 }
 function inRange(iso, a, b) { return iso >= a && iso <= b; }
 function dayInfo(iso) {
   var st = stats();
-  var actual = null;
-  sortedPeriods().forEach(function (p) { if (inRange(iso, p.start, p.end)) actual = p; });
-  var preds = predictedStarts(isoOf(addDays(parseISO(iso), st.cycleLen + 40)));
-  var predPeriod = null;
-  preds.forEach(function (s) { if (inRange(iso, s, isoOf(addDays(parseISO(s), st.periodLen - 1)))) predPeriod = s; });
-  var info = { isPeriod: !!actual, isPredicted: !!predPeriod, isFertile: false, isOvulation: false, cycleDay: null, phase: "—" };
-  var starts = sortedPeriods().map(function (p) { return p.start; }).concat(preds).sort();
-  var cStart = null, nStart = null;
-  starts.forEach(function (s) { if (s <= iso) cStart = s; if (s > iso && !nStart) nStart = s; });
+  var records = cycleAnalysis().records;
+  var actual = records.filter(function (p) { return inRange(iso, p.startDate, p.endDate); })[0] || null;
+  var horizon = isoOf(addDays(parseISO(iso), st.cycleLen + 40));
+  var windows = predictionWindows(horizon);
+  var predicted = null;
+  windows.forEach(function (window) {
+    var bleedEnd = isoOf(addDays(parseISO(window.end), st.periodLen - 1));
+    if (inRange(iso, window.start, bleedEnd)) predicted = window;
+  });
+  var info = {
+    isPeriod: !!actual,
+    isPredicted: !!predicted,
+    isFertile: false,
+    isOvulation: false,
+    cycleDay: null,
+    phase: "—"
+  };
+  var starts = records.map(function (p) { return p.startDate; })
+    .concat(windows.map(function (window) { return window.median; })).sort();
+  var cStart = null;
+  starts.forEach(function (start) { if (start <= iso) cStart = start; });
   if (cStart) info.cycleDay = diffDays(cStart, iso) + 1;
-  if (nStart) {
-    var ov = isoOf(addDays(parseISO(nStart), -14));
-    info.isOvulation = iso === ov;
-    info.isFertile = inRange(iso, isoOf(addDays(parseISO(ov), -5)), isoOf(addDays(parseISO(ov), 1)));
-    info.ovulation = ov;
+
+  var nextWindow = null;
+  for (var i = 0; i < windows.length; i++) {
+    if (windows[i].end >= iso) { nextWindow = windows[i]; break; }
+  }
+  if (nextWindow) {
+    var ovStart = isoOf(addDays(parseISO(nextWindow.start), -14));
+    var ovEnd = isoOf(addDays(parseISO(nextWindow.end), -14));
+    var ovMedian = isoOf(addDays(parseISO(nextWindow.median), -14));
+    info.isOvulation = !st.predictionNeedsRange && iso === ovMedian;
+    info.isFertile = inRange(iso, isoOf(addDays(parseISO(ovStart), -5)), isoOf(addDays(parseISO(ovEnd), 1)));
+    info.ovulation = ovMedian;
+    info.ovulationStart = ovStart;
+    info.ovulationEnd = ovEnd;
   }
   if (actual) info.phase = "Periodo";
-  else if (predPeriod) info.phase = "Ciclo previsto";
+  else if (predicted) info.phase = "Ciclo previsto";
   else if (info.isOvulation) info.phase = "Ovulazione (stima)";
   else if (info.isFertile) info.phase = "Finestra fertile";
-  else if (info.ovulation && iso < info.ovulation) info.phase = "Fase follicolare";
+  else if (info.ovulation && iso < info.ovulationStart) info.phase = "Fase follicolare";
   else if (info.ovulation) info.phase = "Fase luteale";
   return info;
 }
 var PHASE_TEXT = {
-  "Periodo": "Giorni di ciclo: riposo, calore e idratazione possono aiutare. Se il dolore e' forte o insolito, parlane con un professionista sanitario.",
-  "Ciclo previsto": "Il prossimo ciclo e' previsto in questa finestra in base alla tua media personale.",
-  "Ovulazione (stima)": "L'ovulazione e' stimata per oggi: e' il picco della finestra fertile. La stima puo' spostarsi di qualche giorno.",
-  "Finestra fertile": "Sei nella finestra fertile stimata: la probabilita' di concepimento e' piu' alta in questi giorni.",
-  "Fase follicolare": "Dopo il ciclo gli estrogeni salgono: energia e concentrazione tendono a crescere. Buon momento per iniziare nuove abitudini.",
-  "Fase luteale": "Dopo l'ovulazione il progesterone sale: possono comparire gonfiore, fame e sensibilita'. La stima del prossimo ciclo si avvicina."
+  "Periodo": "Fase visualizzata in base alle date registrate. Se il dolore è forte o insolito, parlane con un professionista sanitario.",
+  "Ciclo previsto": "Stima personale basata sulle date di inizio registrate: la data può variare.",
+  "Ovulazione (stima)": "Stima di calendario basata sui cicli registrati; non conferma l'ovulazione.",
+  "Finestra fertile": "Finestra di calendario stimata; non usarla per evitare una gravidanza.",
+  "Fase follicolare": "Intervallo tra l'inizio del ciclo e l'ovulazione stimata: è solo una descrizione del calendario.",
+  "Fase luteale": "Intervallo dopo l'ovulazione stimata e prima del prossimo inizio previsto: è solo una descrizione del calendario."
 };
 
 /* ---------- content ---------- */
 
 /* ---------- log schema ---------- */
 var LOG_ROWS = [
+  { id: "symptoms", title: "Sintomi", sub: "Tocca tutti quelli presenti", color: "#8b6fe8", icon: "cross", type: "multi", options: ["Cramps", "Mal di testa", "Mal di schiena", "Gonfiore", "Acne", "Stanchezza", "Nausea", "Sensibilita seno"] },
+  { id: "bbt", title: "Temperatura basale", sub: "Facoltativa · al risveglio", color: "#e8436f", icon: "thermometer", type: "temperature" },
   { id: "weight", title: "Peso", sub: "Peso in kg", color: "#4aa8e0", icon: "scale", type: "stepper", unit: "kg", min: 30, max: 200, step: 0.5, def: 58 },
   { id: "sleep", title: "Sonno", sub: "Ore di sonno", color: "#5b43b8", icon: "moon", type: "stepper", unit: "ore", min: 0, max: 16, step: 0.5, def: 7 },
   { id: "water", title: "Acqua", sub: "Bicchieri di acqua", color: "#2f9e6e", icon: "droplet", type: "stepper", unit: "bicchieri", min: 0, max: 16, step: 1, def: 6 },
   { id: "activity", title: "Attività fisica", sub: "Movimento di oggi", color: "#ff8f5a", icon: "pulse", type: "chips", options: ["Nessuna", "Passeggiata", "Corsa", "Palestra", "Yoga", "Sport"] },
   { id: "sex", title: "Sesso e desiderio", sub: "Sfera sessuale", color: "#ff5a8a", icon: "venus", type: "double", options: ["Nessuno", "Solo", "Con partner"], drive: ["Basso", "Medio", "Alto"] },
   { id: "mood", title: "Umore", sub: "Come ti senti", color: "#ff8f5a", icon: "smile", type: "mood", options: [{ v: 1, t: "Pessimo" }, { v: 2, t: "Basso" }, { v: 3, t: "Neutro" }, { v: 4, t: "Buono" }, { v: 5, t: "Ottimo" }] },
-  { id: "symptoms", title: "Sintomi", sub: "Tocca tutti quelli presenti", color: "#8b6fe8", icon: "cross", type: "multi", options: ["Cramps", "Mal di testa", "Mal di schiena", "Gonfiore", "Acne", "Stanchezza", "Nausea", "Sensibilita seno"] },
   { id: "discharge", title: "Perdite vaginali", sub: "Perdite di oggi", color: "#4aa8e0", icon: "waves", type: "chips", options: ["Assente", "Scarsa", "Cremosa", "Acquosa", "Chiara elastica", "Spotting"] },
   { id: "periodFlow", title: "Flusso mestruale", sub: "Solo nei giorni di ciclo", color: "#e8436f", icon: "heart", type: "chips", options: ["Assente", "Flusso leggero", "Flusso medio", "Flusso abbondante"] }
 ];
@@ -652,6 +728,7 @@ function moodLabel(v) {
 /* ---------- navigation ---------- */
 var SCREENS = ["today", "calendar", "log", "diary", "profile"];
 function go(name) {
+  renderCycleDataWarning();
   SCREENS.forEach(function (s) { $("#screen-" + s).classList.toggle("active", s === name); });
   $$(".nav-item").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-go") === name); });
   var titles = { today: "Oggi", calendar: "Calendario", log: "Registra sintomi", diary: "Diario", profile: "Profilo & Report" };
@@ -735,6 +812,7 @@ function diaryValueFor(row, log) {
   var v = log[row.id];
   if (v == null || v === "") return "";
   if (row.type === "stepper") return v + " " + row.unit;
+  if (row.type === "temperature") return v + " °C";
   if (row.type === "mood") return moodLabel(v);
   if (row.type === "multi") return v.length ? v.map(function (s) { return symptomName(s) + symIntensityLabel(s, log); }).join(", ") : "";
   if (row.type === "double") return [v, log.drive].filter(Boolean).join(" · ");
@@ -747,13 +825,17 @@ function renderDiary() {
   $("#diaryDate").textContent = d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) + (isToday ? " · Oggi" : "");
   $("#diarySub").textContent = fmt(diaryDate);
   $("#diaryNextBtn").disabled = isToday;
+  var diaryStats = stats();
   var ns = nextStart();
   if (!lastStart()) {
     $("#diaryPhase").innerHTML = "<h2>Nessun ciclo registrato</h2><p>Registra il primo inizio: servono almeno 2 inizi per media e regolarità.</p>";
   } else {
   $("#diaryPhase").innerHTML = "<h2>" + info.phase + (info.cycleDay ? " · Giorno " + info.cycleDay : "") + "</h2>"
     + "<p>" + (PHASE_TEXT[info.phase] || "Registra un ciclo per personalizzare la review.") + "</p>"
-    + (ns ? '<p style="margin-top:6px"><strong>Prossimo ciclo previsto:</strong> ' + fmt(ns) + "</p>" : "");
+    + (ns ? '<p style="margin-top:6px"><strong>Prossimo ciclo previsto:</strong> '
+      + (diaryStats.predictionNeedsRange && diaryStats.prediction
+        ? fmtRange(diaryStats.prediction.earliest80, diaryStats.prediction.latest80)
+        : fmt(ns)) + "</p>" : "");
   }
   var log = state.logs[diaryDate] || {};
   var hasLog = Object.keys(log).length > 0 && LOG_ROWS.some(function (r) { return diaryValueFor(r, log); });
@@ -792,22 +874,33 @@ function renderToday() {
     phase.textContent = PHASE_TEXT["Periodo"];
     progress = (info.cycleDay - 1) / Math.max(1, st.cycleLen);
   } else {
-    var daysUntil = diffDays(viewDate, ns);
     eyebrow.textContent = info.phase;
-    if (daysUntil > 0) {
-      main.textContent = daysUntil === 1 ? "Domani" : String(daysUntil);
-      sub.textContent = (daysUntil === 1 ? "" : "giorni ") + "al prossimo ciclo · " + fmt(ns);
-    } else if (daysUntil === 0) {
-      main.textContent = "Oggi";
-      sub.textContent = "inizio ciclo previsto oggi (" + fmt(ns) + ")";
+    if (st.predictionNeedsRange && st.prediction) {
+      var rangeStart = st.prediction.earliest80;
+      var rangeEnd = st.prediction.latest80;
+      main.textContent = "Intervallo";
+      sub.textContent = "prossimo ciclo: " + fmtRange(rangeStart, rangeEnd);
+      phase.textContent = "I cicli recenti sono variabili: mostriamo una finestra di stima, non una data certa.";
     } else {
-      main.textContent = "+" + Math.abs(daysUntil);
-      sub.textContent = "giorni di ritardo · previsto " + fmt(ns);
+      var daysUntil = diffDays(viewDate, ns);
+      if (daysUntil > 0) {
+        main.textContent = daysUntil === 1 ? "Domani" : String(daysUntil);
+        sub.textContent = (daysUntil === 1 ? "" : "giorni ") + "al prossimo ciclo · " + fmt(ns);
+      } else if (daysUntil === 0) {
+        main.textContent = "Oggi";
+        sub.textContent = "inizio ciclo previsto oggi (" + fmt(ns) + ")";
+      } else {
+        main.textContent = "+" + Math.abs(daysUntil);
+        sub.textContent = "giorni di ritardo · previsto " + fmt(ns);
+      }
+      phase.textContent = PHASE_TEXT[info.phase] || "";
+      if (info.cycleDay && daysUntil >= 0) sub.textContent += " · giorno " + info.cycleDay;
     }
-    if (info.cycleDay && daysUntil >= 0) sub.textContent += " · giorno " + info.cycleDay;
-    phase.textContent = PHASE_TEXT[info.phase] || "";
     progress = info.cycleDay ? (info.cycleDay - 1) / st.cycleLen : 0;
-    if (info.ovulation) phase.textContent += " Ovulazione stimata: " + fmt(info.ovulation) + ".";
+    if (info.ovulationStart && info.ovulationEnd) {
+      phase.textContent += " Ovulazione stimata: " + (info.ovulationStart === info.ovulationEnd
+        ? fmt(info.ovulationStart) : fmtRange(info.ovulationStart, info.ovulationEnd)) + ".";
+    }
   }
   progress = Math.min(1, Math.max(0, progress));
   var C = 540.4;
@@ -820,7 +913,7 @@ function renderToday() {
   if (log.symptoms && log.symptoms.length) bits.push(log.symptoms.map(function (s) { return s + symIntensityLabel(s, log); }).join(", "));
   if (log.activity) bits.push(log.activity);
   $("#todayLogSummary").textContent = bits.length ? bits.join(" · ") : "Come ti senti oggi? Aggiungi sintomi, umore e altro.";
-  $("#expectText").textContent = PHASE_TEXT[info.phase] || "Registra un ciclo per vedere cosa aspettarti.";
+  $("#expectText").textContent = PHASE_TEXT[info.phase] || "Registra un ciclo per visualizzare le stime.";
   $("#cycleDayText").textContent = info.cycleDay
     ? "Giorno " + info.cycleDay + " · ciclo medio " + st.cycleLen + " giorni · prossimo ciclo " + fmt(ns)
     : (lastStart() ? "Registra un altro inizio per calcolare media e regolarità." : "Registra il primo ciclo per iniziare.");
@@ -829,6 +922,7 @@ function renderToday() {
     : "Prenditi un secondo per annotare come stai: aiuta a vedere i pattern.";
   renderHomeReports();
   renderDailyBanner();
+  renderCycleDataWarning();
 }
 function mondayOf(iso) { var d = parseISO(iso); var off = (d.getDay() + 6) % 7; return isoOf(addDays(d, -off)); }
 function renderWeekStrip() {
@@ -902,7 +996,14 @@ function renderCalendar() {
         hasIntercourse ? "has-intercourse" : "",
         iso === todayISO() ? "today" : "",
         iso === selectedCalDay ? "selected" : ""].join(" ");
-      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + (hasIntercourse ? ', rapporti sessuali registrati' : '') + '"><span class="num">' + dnum + "</span>" + (hasIntercourse ? '<span class="sex-heart" aria-hidden="true">♥</span>' : (hasLog ? '<span class="dot"></span>' : "")) + "</button>";
+      var labels = [], markers = [];
+      if (info.isPeriod) { labels.push("ciclo registrato"); markers.push('<span class="cal-marker period">●</span>'); }
+      if (info.isFertile && !info.isOvulation) { labels.push("finestra fertile stimata"); markers.push('<span class="cal-marker fertile">△</span>'); }
+      if (info.isOvulation) { labels.push("ovulazione stimata"); markers.push('<span class="cal-marker ovulation">✦</span>'); }
+      if (info.isPredicted && !info.isPeriod) { labels.push("ciclo previsto"); markers.push('<span class="cal-marker predicted">◌</span>'); }
+      if (hasIntercourse) { labels.push("rapporti sessuali registrati"); markers.push('<span class="cal-marker logged">♥</span>'); }
+      else if (hasLog) { labels.push("dati registrati"); markers.push('<span class="cal-marker logged">•</span>'); }
+      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + (labels.length ? ", " + labels.join(", ") : "") + '"><span class="num">' + dnum + "</span>" + (markers.length ? '<span class="cal-markers" aria-hidden="true">' + markers.join("") + "</span>" : "") + "</button>";
     }
     html += "</div></div>";
     cur.setMonth(cur.getMonth() + 1);
@@ -921,6 +1022,7 @@ function logSummaryFor(iso) {
   if (l.sleep != null) out.push("Sonno " + l.sleep + "h");
   if (l.water != null) out.push("Acqua " + l.water + " bicchieri");
   if (l.weight != null) out.push("Peso " + l.weight + " kg");
+  if (l.bbt != null) out.push("Temperatura basale " + l.bbt + " °C");
   if (l.sex) out.push("Sesso: " + l.sex);
   if (l.discharge && l.discharge !== "Assente") out.push("Perdite: " + l.discharge);
   return out;
@@ -933,7 +1035,12 @@ function renderDayDetail(iso) {
   if (info.isFertile) tags.push('<span class="tag blue">Finestra fertile</span>');
   if (info.isOvulation) tags.push('<span class="tag blue">Ovulazione stimata</span>');
   logSummaryFor(iso).forEach(function (s) { tags.push('<span class="tag violet">' + escHtml(s) + "</span>"); });
-  if (info.ovulation && !info.isPeriod) tags.push('<span class="tag peach">Ovulazione: ' + fmt(info.ovulation) + "</span>");
+  if (info.ovulation && !info.isPeriod) {
+    var ovText = info.ovulationStart && info.ovulationEnd && info.ovulationStart !== info.ovulationEnd
+      ? fmtRange(info.ovulationStart, info.ovulationEnd)
+      : fmt(info.ovulation);
+    tags.push('<span class="tag peach">Ovulazione stimata: ' + ovText + "</span>");
+  }
   var phaseLine = lastStart() ? "<p><strong>" + info.phase + "</strong>" + (info.cycleDay ? " · Giorno " + info.cycleDay + " del ciclo" : "") + "</p>" : "<p><strong>Nessun ciclo registrato</strong></p>";
   var phaseTextLine = lastStart() ? "<p>" + (PHASE_TEXT[info.phase] || "") + "</p>" : "<p>Registra almeno un inizio; per media e regolarità servono almeno 2 inizi registrati.</p>";
   $("#dayDetail").innerHTML =
@@ -963,6 +1070,7 @@ function rowValueLabel(row) {
   var v = draft[row.id];
   if (v == null || v === "") return "";
   if (row.type === "stepper") return v + " " + row.unit;
+  if (row.type === "temperature") return v + " °C";
   if (row.type === "mood") return moodLabel(v);
   if (row.type === "multi") return v.length ? v.join(", ") : "";
   if (row.type === "double") return [v, draft.drive].filter(Boolean).join(" · ");
@@ -970,7 +1078,9 @@ function rowValueLabel(row) {
 }
 function renderLogRow(row) {
   var control = "";
-  if (row.type === "stepper") {
+  if (row.type === "temperature") {
+    control = '<label class="bbt-field"><span>°C</span><input id="bbtInput" type="number" min="30" max="45" step="0.01" inputmode="decimal" value="' + (draft.bbt == null ? "" : escHtml(String(draft.bbt))) + '" aria-label="Temperatura basale in gradi Celsius" placeholder="es. 36,5"></label>';
+  } else if (row.type === "stepper") {
     control = '<div class="stepper"><button data-act="dec" data-row="' + row.id + '" aria-label="Diminuisci ' + row.title + '">−</button><span class="v">' + (rowValueLabel(row) || "—") + '</span><button data-act="inc" data-row="' + row.id + '" aria-label="Aumenta ' + row.title + '">+</button></div>';
   } else if (row.type === "chips" || row.type === "double") {
     control = '<div class="chips" style="margin-top:10px">' + row.options.map(function (o) {
@@ -1060,8 +1170,25 @@ function renderLog() {
       draftDirty = true;
     });
   });
+  var bbtInput = $("#bbtInput");
+  if (bbtInput) bbtInput.addEventListener("input", function () {
+    var value = bbtInput.value;
+    if (value === "") delete draft.bbt;
+    else if (isFinite(Number(value))) draft.bbt = Number(value);
+    draftDirty = true;
+  });
 }
 function saveLog() {
+  var bbtInput = $("#bbtInput");
+  if (bbtInput && bbtInput.value !== "") {
+    var temperature = Number(bbtInput.value);
+    if (!isFinite(temperature) || temperature < 30 || temperature > 45) {
+      toast("Inserisci una temperatura basale tra 30 e 45 °C.");
+      bbtInput.focus();
+      return;
+    }
+    draft.bbt = Math.round(temperature * 100) / 100;
+  } else delete draft.bbt;
   var notes = $("#logNotes").value.replace(/^\s+|\s+$/g, "");
   draft.notes = notes || undefined;
   var picked = {};
@@ -1100,19 +1227,20 @@ function reportEl(prefix, name) {
 }
 function renderReports(prefix, includeRecurrence) {
   var st = stats();
-  var periods = sortedPeriods();
+  var periods = cycleAnalysis().records.slice().sort(function (a, b) { return a.startDate.localeCompare(b.startDate); });
   reportEl(prefix, "StatAvgCycle").textContent = st.avgCycle ? Math.round(st.avgCycle) + " gg" : "—";
   reportEl(prefix, "StatRegularity").textContent = st.regularity === "Da completare" ? "—" : st.regularity;
   reportEl(prefix, "StatCycles").textContent = st.count;
   var cycleHTML, tableHTML;
   if (st.intervals.length) {
     var max = Math.max.apply(null, st.intervals.concat([st.cycleLen, 30]));
+    var averageText = st.avgCycle == null ? "—" : st.avgCycle.toFixed(1);
     cycleHTML = st.intervals.map(function (v, i) {
       return barRow("Ciclo " + (i + 1), v, max, v === st.cycleLen ? "blue" : "", v + " gg");
-    }).join("") + '<p class="muted" style="font-size:12.5px;margin-top:6px">Media: ' + st.avgCycle.toFixed(1) + " giorni · Valore usato per le previsioni: " + st.cycleLen + " giorni (" + st.source + ").</p>";
+    }).join("") + '<p class="muted" style="font-size:12.5px;margin-top:6px">Media: ' + averageText + " giorni · Valore usato per le previsioni: " + st.cycleLen + " giorni (" + st.source + ").</p>";
     tableHTML = '<table class="mini"><tr><th>Ciclo</th><th>Inizio</th><th>Fine</th><th>Durata</th><th>Lunghezza</th></tr>'
       + periods.map(function (p, i) {
-          return "<tr><td>" + (i + 1) + "</td><td>" + fmtShort(p.start) + "</td><td>" + fmtShort(p.end) + "</td><td>" + (diffDays(p.start, p.end) + 1) + " gg</td><td>" + (st.intervals[i] ? st.intervals[i] + " gg" : "—") + "</td></tr>";
+          return "<tr><td>" + (i + 1) + "</td><td>" + fmtShort(p.startDate) + "</td><td>" + fmtShort(p.endDate) + "</td><td>" + (diffDays(p.startDate, p.endDate) + 1) + " gg</td><td>" + (st.intervals[i] ? st.intervals[i] + " gg" : "—") + "</td></tr>";
         }).join("") + "</table>";
   } else if (periods.length === 0) {
     cycleHTML = '<p class="muted">Nessun ciclo registrato: aggiungi il primo inizio per calcolare media e regolarità.</p>';
@@ -1122,7 +1250,7 @@ function renderReports(prefix, includeRecurrence) {
     cycleHTML = '<p class="muted">Servono almeno 2 inizi registrati per calcolare media e regolarità' + (needed ? " (manca " + needed + " inizio dal secondo ciclo)" : "") + '. Per ora le previsioni usano ' + st.cycleLen + " giorni (" + st.source + ").</p>";
     tableHTML = periods.length
       ? '<table class="mini"><tr><th>Ciclo</th><th>Inizio</th><th>Fine</th><th>Durata</th></tr>' + periods.map(function (p, i) {
-          return "<tr><td>" + (i + 1) + "</td><td>" + fmtShort(p.start) + "</td><td>" + fmtShort(p.end) + "</td><td>" + (diffDays(p.start, p.end) + 1) + " gg</td></tr>";
+          return "<tr><td>" + (i + 1) + "</td><td>" + fmtShort(p.startDate) + "</td><td>" + fmtShort(p.endDate) + "</td><td>" + (diffDays(p.startDate, p.endDate) + 1) + " gg</td></tr>";
         }).join("") + "</table>"
       : "";
   }
@@ -1192,8 +1320,10 @@ function resetPeriodForm() {
   editingPeriod = null;
   var submit = $("#periodSubmit");
   var deleteBtn = $("#periodDelete");
+  var error = $("#periodFormError");
   if (submit) submit.textContent = "Aggiungi questo ciclo";
   if (deleteBtn) deleteBtn.hidden = true;
+  if (error) { error.hidden = true; error.textContent = ""; }
 }
 function renderPeriodList() {
   var periods = sortedPeriods().slice().sort(function (a, b) { return b.start.localeCompare(a.start); });
@@ -1301,7 +1431,10 @@ function init() {
       state.settings[key] = e.target.checked;
       save();
       refreshReminders();
-      toast(msg + (e.target.checked ? " attivato" : " disattivato"));
+      var ns = (typeof notificationService !== "undefined") ? notificationService : null;
+      if (key === "symptom" && e.target.checked && !(ns && ns.isNative())) {
+        toast("Nel browser importa il promemoria sintomi .ics nel calendario.");
+      } else toast(msg + (e.target.checked ? " attivato" : " disattivato"));
     });
   }
   bindToggle("#setDailyReminder", "daily", "Promemoria giornaliero");
@@ -1399,7 +1532,7 @@ function init() {
       if (!window.confirm("Ripristinare questo backup? I dati attuali verranno sostituiti.")) {
         backupStatus("Ripristino annullato."); return;
       }
-      repo.importBackup(text, { mode: "replace" }).then(function (sum) {
+      repo.importBackup(text).then(function (sum) {
         return repo.loadState(function () { return state; });
       }).then(function (loaded) {
         if (isLegacyState(loaded)) state = migrateLegacyDemoState(loaded, { fromImport: true });
@@ -1433,7 +1566,9 @@ function init() {
     function p2(n) { return n < 10 ? "0" + n : String(n); }
     return d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + "T" + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + p2(d.getUTCSeconds()) + "Z";
   }
-  function downloadDailyReminderIcs(timeValue) {
+  function downloadDailyReminderIcs(timeValue, kind) {
+    var symptomEvent = kind === "symptom";
+    var summary = symptomEvent ? "Registra i sintomi in PhecFro" : "Apri l'app";
     var m = /^(\d{1,2}):(\d{2})$/.exec(timeValue || "");
     if (!m) return Promise.reject(new Error("Orario non valido"));
     var hh = Math.min(23, Math.max(0, parseInt(m[1], 10)));
@@ -1443,7 +1578,7 @@ function init() {
     if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
     var end = new Date(start.getTime() + 5 * 60000);
     var stamp = icsUtcStamp(now);
-    var uid = "phecFro-daily-" + stamp + "@phecFro.local";
+    var uid = "phecFro-" + (symptomEvent ? "symptoms" : "daily") + "-" + stamp + "@phecFro.local";
     var lines = [
       "BEGIN:VCALENDAR",
       "PRODID:-//PhecFro//Promemoria giornaliero//IT",
@@ -1456,11 +1591,11 @@ function init() {
       "DTSTART:" + icsLocalStamp(start),
       "DTEND:" + icsLocalStamp(end),
       "RRULE:FREQ=DAILY",
-      "SUMMARY:" + icsEscape("Apri l'app"),
+      "SUMMARY:" + icsEscape(summary),
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
-      "DESCRIPTION:" + icsEscape("Apri l'app"),
-      "TRIGGER:RELATED=START;VALUE=DATE-TIME:" + icsLocalStamp(start),
+      "DESCRIPTION:" + icsEscape(summary),
+      "TRIGGER:PT0M",
       "END:VALARM",
       "END:VEVENT",
       "END:VCALENDAR",
@@ -1468,10 +1603,10 @@ function init() {
     ];
     var icsText = lines.join("\r\n");
     var blob = new Blob([icsText], { type: "text/calendar;charset=utf-8" });
-    var name = "phecFro-promemoria-giornaliero-" + pad(hh) + pad(mm) + ".ics";
+    var name = "phecFro-promemoria-" + (symptomEvent ? "sintomi" : "giornaliero") + "-" + pad(hh) + pad(mm) + ".ics";
     var fs = (typeof fileShare !== "undefined") ? fileShare : null;
     if (fs && typeof fs.downloadBlob === "function") return fs.downloadBlob(blob, name).then(function () { return name; });
-    if (fs && typeof fs.saveOrShareFile === "function") return fs.saveOrShareFile(blob, name, "Apri l'app").then(function () { return name; });
+    if (fs && typeof fs.saveOrShareFile === "function") return fs.saveOrShareFile(blob, name, summary).then(function () { return name; });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -1503,6 +1638,24 @@ function init() {
   }
   var icsBtn = $("#icsDownloadBtn");
   if (icsBtn) icsBtn.addEventListener("click", downloadIcsNow);
+  var symptomIcsBtn = $("#symptomIcsDownloadBtn");
+  if (symptomIcsBtn) symptomIcsBtn.addEventListener("click", function () {
+    var status = $("#symptomIcsStatus");
+    var time = $("#icsTime") ? $("#icsTime").value : (state.settings.dailyTime || "20:30");
+    state.settings.symptom = true;
+    var toggle = $("#setSymptomReminder");
+    if (toggle) toggle.checked = true;
+    save();
+    downloadDailyReminderIcs(time, "symptom").then(function (name) {
+      var msg = "File scaricato: " + name + ". Importalo nel calendario per ricevere ogni giorno il promemoria di registrazione sintomi.";
+      if (status) status.textContent = msg;
+      toast(msg);
+    }).catch(function (error) {
+      var msg = "Download promemoria sintomi non riuscito: " + (error && error.message ? error.message : error);
+      if (status) status.textContent = msg;
+      toast(msg);
+    });
+  });
   var icsTimeInput = $("#icsTime");
   if (icsTimeInput) icsTimeInput.addEventListener("change", function (e) {
     var v = e.target.value || "";
@@ -1557,7 +1710,14 @@ function init() {
     dataWiped = true;
     var wipe = Promise.resolve();
     function clearLocal() {
-      try { localStorage.clear(); } catch (e) { /* ignore */ }
+      try {
+        var removable = [];
+        for (var i = 0; i < localStorage.length; i++) {
+          var key = localStorage.key(i);
+          if (key === KEY || String(key).indexOf("phecFro") === 0) removable.push(key);
+        }
+        removable.forEach(function (key) { localStorage.removeItem(key); });
+      } catch (e) { toast("Cancellazione dei dati locali non riuscita. I dati IndexedDB potrebbero essere ancora presenti."); }
     }
     function reloadFresh() {
       clearLocal();
@@ -1673,13 +1833,16 @@ function init() {
     e.preventDefault();
     var s = $("#pStart").value, en = $("#pEnd").value;
     if (!s || !en) return;
-    if (en < s) { toast("La fine deve essere dopo l'inizio"); return; }
-    if (diffDays(s, en) + 1 > 12) { toast("Un ciclo di piu' di 12 giorni? Controlla le date"); return; }
-    var overlap = state.periods.some(function (p) {
-      if (editingPeriod && p.start === editingPeriod.start && p.end === editingPeriod.end) return false;
-      return !(en < p.start || s > p.end);
-    });
-    if (overlap) { toast("Date gia' presenti: scegli date che non si sovrappongono"); return; }
+    var proposedPeriods = state.periods.filter(function (p) {
+      return !(editingPeriod && p.start === editingPeriod.start && p.end === editingPeriod.end);
+    }).concat([{ start: s, end: en }]);
+    var periodCheck = cycleAnalyticsEngine.validateCycles(proposedPeriods);
+    if (!periodCheck.valid) {
+      var error = $("#periodFormError");
+      if (error) { error.textContent = periodCheck.errors.join(" "); error.hidden = false; }
+      toast(periodCheck.errors[0]);
+      return;
+    }
     if (editingPeriod) {
       state.periods = state.periods.filter(function (p) {
         return !(p.start === editingPeriod.start && p.end === editingPeriod.end);
@@ -1743,6 +1906,7 @@ function init() {
         if (updateState.status === "available") return "Aggiornamento disponibile (versione " + (updateState.latestVersion || "—") + ")";
         if (updateState.status === "checking") return "Controllo in corso…";
         if (updateState.status === "offline") return "Offline: impossibile verificare";
+        if (updateState.status === "error") return "Errore: aggiornamento non verificato";
         return "Aggiornata";
       }
       function renderUpdateInfo() {
@@ -1881,9 +2045,12 @@ function init() {
           if (!updateState.waitingWorker) updateState.status = "uptodate";
           renderUpdateInfo();
           return updateState.status;
-        }).catch(function () {
-          updateState.status = (typeof navigator.onLine === "boolean" && !navigator.onLine) ? "offline" : "uptodate";
+        }).catch(function (error) {
+          updateState.status = (typeof navigator.onLine === "boolean" && !navigator.onLine) ? "offline" : "error";
           renderUpdateInfo();
+          try {
+            toast("Controllo aggiornamenti non riuscito: " + (error && error.message ? error.message : "riprova più tardi"));
+          } catch (e) { /* toast unavailable */ }
           return updateState.status;
         });
       }

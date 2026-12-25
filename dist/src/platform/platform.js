@@ -126,7 +126,7 @@ var fileShare = (function () {
 })();
 
 var notificationService = (function () {
-  var ids = { preCycle: 1001, fertile: 1002, daily: 1003 };
+  var ids = { preCycle: 1001, fertile: 1002, daily: 1003, symptom: 1004 };
   function nativeNotifications() { return nativePlugin("LocalNotifications"); }
   function isNative() { return !!(isNativePlatform() && nativeNotifications()); }
   function nextAtTime(time, now) {
@@ -145,7 +145,7 @@ var notificationService = (function () {
     function add(id, title, body, date, repeats) {
       if (date && date.getTime() > now) {
         var schedule = { at: date, allowWhileIdle: true };
-        if (repeats) schedule.repeats = true;
+        if (repeats) { schedule.repeats = true; schedule.every = "day"; }
         list.push({ id: id, title: title, body: body, schedule: schedule });
       }
     }
@@ -161,7 +161,11 @@ var notificationService = (function () {
       add(ids.fertile, "Finestra fertile", "Inizia oggi la finestra fertile stimata. Le stime sono personali, non consigli medici.", atDate(data.fertileStart, 9));
     }
     if (settings.daily) {
-      add(ids.daily, "Log giornaliero sintomi", "Completa il log di oggi: sintomi, umore e note restano sul dispositivo.",
+      add(ids.daily, "Log giornaliero", "Completa il log di oggi: sintomi, umore e note restano sul dispositivo.",
+        nextAtTime(settings.dailyTime || data.dailyTime || "20:30", now), true);
+    }
+    if (settings.symptom) {
+      add(ids.symptom, "Promemoria sintomi", "Registra come ti senti oggi in PhecFro.",
         nextAtTime(settings.dailyTime || data.dailyTime || "20:30", now), true);
     }
     return list;
@@ -180,26 +184,28 @@ var notificationService = (function () {
       return Promise.resolve({ scheduled: 0, native: false });
     }
     var list = buildNotifications(input);
-    var notifications = [ids.preCycle, ids.fertile, ids.daily].map(function (id) { return { id: id }; });
+    var notifications = [ids.preCycle, ids.fertile, ids.daily, ids.symptom].map(function (id) { return { id: id }; });
     var cancel = typeof plugin.cancel === "function"
-      ? Promise.resolve(plugin.cancel({ notifications: notifications })).catch(function () { return null; })
+      ? Promise.resolve(plugin.cancel({ notifications: notifications }))
       : Promise.resolve(null);
     return cancel.then(function () {
       if (!list.length) return { scheduled: 0, native: true };
       return Promise.resolve(plugin.schedule({ notifications: list })).then(function () {
         return { scheduled: list.length, native: true };
       });
-    }).catch(function () { return { scheduled: 0, native: true }; });
+    });
   }
   function cancelAll() {
     var plugin = nativeNotifications();
     if (!isNative() || !plugin || typeof plugin.cancel !== "function") return Promise.resolve(false);
-    var notifications = [ids.preCycle, ids.fertile, ids.daily].map(function (id) { return { id: id }; });
+    var notifications = [ids.preCycle, ids.fertile, ids.daily, ids.symptom].map(function (id) { return { id: id }; });
     return Promise.resolve(plugin.cancel({ notifications: notifications })).then(function () { return true; }, function () { return false; });
   }
   return { ids: ids, isNative: isNative, buildNotifications: buildNotifications, ensurePermission: ensurePermission,
     scheduleReminders: scheduleReminders, cancelAll: cancelAll };
 })();
+
+if (typeof module !== "undefined" && module.exports) module.exports = { notificationService: notificationService };
 
 var nativeShell = (function () {
   var started = false;

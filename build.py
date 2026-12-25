@@ -26,6 +26,7 @@ FILES = [
     "version.json",
     "manifest.webmanifest",
     "src/engine/cycleAnalyticsEngine.js",
+    "src/engine/cycleAnalyticsEngine.test.js",
     "src/ui/analytics-dashboard.js",
     "src/platform/platform.js",
     "src/storage/cycleRepository.js",
@@ -151,7 +152,8 @@ def validate() -> None:
     shell = re.findall(r'"([^"]+)"', shell_match.group(1))
     expected_shell = {
         "./", "./index.html", "./styles.css", "./manifest.webmanifest",
-        "./src/engine/cycleAnalyticsEngine.js", "./src/ui/analytics-dashboard.js",
+        "./src/engine/cycleAnalyticsEngine.js", "./src/engine/cycleAnalyticsEngine.test.js",
+        "./src/ui/analytics-dashboard.js",
         "./src/platform/platform.js", "./src/storage/cycleRepository.js",
         "./src/engine/latexGenerator.js", "./src/engine/clinicalReport.js",
         "./src/ui/app.js", "./icons/icon-180.png", "./icons/icon-192.png",
