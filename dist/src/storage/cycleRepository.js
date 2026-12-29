@@ -31,6 +31,70 @@ var cycleRepository = (function () {
   var BACKUP_SCHEMA = 2;
   var cycleValidator = (typeof globalThis !== "undefined") ? globalThis.cycleAnalyticsEngine : null;
   var _db = null;
+  var _lastLoadedState = null;
+
+  function cloneState(value) {
+    return value == null ? value : JSON.parse(JSON.stringify(value));
+  }
+  function sameValue(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function mergeMapChanges(base, local, latest) {
+    var merged = latest && typeof latest === "object" ? cloneState(latest) : {};
+    var keys = {};
+    Object.keys(base || {}).concat(Object.keys(local || {})).forEach(function (key) { keys[key] = true; });
+    Object.keys(keys).forEach(function (key) {
+      if (sameValue(base && base[key], local && local[key])) return;
+      if (local && Object.prototype.hasOwnProperty.call(local, key)) merged[key] = cloneState(local[key]);
+      else delete merged[key];
+    });
+    return merged;
+  }
+  function mergePeriodChanges(base, local, latest) {
+    function indexed(records) {
+      var result = {};
+      var unique = true;
+      (records || []).forEach(function (record) {
+        if (!record || typeof record.start !== "string" || Object.prototype.hasOwnProperty.call(result, record.start)) unique = false;
+        else result[record.start] = record;
+      });
+      return unique ? result : null;
+    }
+    var baseByStart = indexed(base), localByStart = indexed(local), latestByStart = indexed(latest);
+    if (!baseByStart || !localByStart || !latestByStart) return sameValue(base, local) ? cloneState(latest || []) : cloneState(local || []);
+    var merged = cloneState(latest || []);
+    var keys = {};
+    Object.keys(baseByStart).concat(Object.keys(localByStart)).forEach(function (key) { keys[key] = true; });
+    Object.keys(keys).forEach(function (key) {
+      if (sameValue(baseByStart[key], localByStart[key])) return;
+      var index = merged.findIndex(function (record) { return record && record.start === key; });
+      if (localByStart[key]) {
+        if (index >= 0) merged[index] = cloneState(localByStart[key]);
+        else merged.push(cloneState(localByStart[key]));
+      } else if (index >= 0) merged.splice(index, 1);
+    });
+    return merged;
+  }
+  function mergeStateChanges(base, local, latest) {
+    if (!base || !latest) return cloneState(local);
+    var merged = cloneState(latest);
+    var keys = {};
+    Object.keys(base).concat(Object.keys(local)).forEach(function (key) { keys[key] = true; });
+    Object.keys(keys).forEach(function (key) {
+      if (key === "periods") merged.periods = mergePeriodChanges(base.periods, local.periods, latest.periods);
+      else if (key === "logs" || key === "settings" || key === "profile") merged[key] = mergeMapChanges(base[key], local[key], latest[key]);
+      else if (!sameValue(base[key], local[key])) {
+        if (Object.prototype.hasOwnProperty.call(local, key)) merged[key] = cloneState(local[key]);
+        else delete merged[key];
+      }
+    });
+    return merged;
+  }
+  function replaceObjectContents(target, value) {
+    if (!target || typeof target !== "object" || !value || typeof value !== "object") return;
+    Object.keys(target).forEach(function (key) { delete target[key]; });
+    Object.keys(value).forEach(function (key) { target[key] = cloneState(value[key]); });
+  }
 
   function openDb() {
     if (_db) return Promise.resolve(_db);
@@ -69,43 +133,58 @@ var cycleRepository = (function () {
   /* ---------------- whole-state access (used by the UI) ---------------- */
   function loadState(fallback) {
     return storeGet("state", "app").then(function (saved) {
-      if (saved && typeof saved === "object") return saved;
+      if (saved && typeof saved === "object") {
+        _lastLoadedState = cloneState(saved);
+        return saved;
+      }
       // One-time migration from the legacy localStorage snapshot.
       try {
         var raw = (typeof localStorage !== "undefined") ? localStorage.getItem(LEGACY_KEY) : null;
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") {
-            return saveState(parsed).then(function () { return parsed; });
+            return saveState(parsed, { replace: true }).then(function () { return cloneState(parsed); });
           }
         }
       } catch (e) { /* legacy data unreadable: use the current fallback */ }
-      return (typeof fallback === "function") ? fallback() : fallback;
+      var initial = (typeof fallback === "function") ? fallback() : fallback;
+      _lastLoadedState = cloneState(initial);
+      return initial;
     });
   }
 
-  function saveState(state) {
-    var cycles = (state && state.periods) || [];
-    var logsMap = (state && state.logs) || {};
-    var logDates = Object.keys(logsMap);
+  function saveState(state, options) {
+    var localState = cloneState(state);
+    var baseState = cloneState(_lastLoadedState);
+    var replace = !!(options && options.replace);
+    var mergedState;
     return openDb().then(function (db) {
-      // ONE transaction over all three stores: state is canonical, and the
-      // per-record stores are rewritten from scratch so deleted cycles/logs
-      // never linger as stale rows (replace semantics => no duplicates).
       return new Promise(function (resolve, reject) {
         var t = db.transaction(["state", "cycles", "logs"], "readwrite");
-        t.oncomplete = resolve;
+        t.oncomplete = function () { resolve(mergedState); };
         t.onerror = function (e) { reject(e.target.error || new Error("Scrittura IndexedDB non riuscita")); };
         t.onabort = function (e) { reject(e.target.error || new Error("Scrittura IndexedDB interrotta")); };
         var ss = t.objectStore("state"), cs = t.objectStore("cycles"), ls = t.objectStore("logs");
-        ss.put(state, "app");
-        cs.clear();
-        ls.clear();
-        cycles.forEach(function (c) { if (c && c.start) cs.put(c); });
-        logDates.forEach(function (d) {
-          var rec = Object.assign({}, logsMap[d]); rec.date = d; ls.put(rec);
-        });
+        var readLatest = ss.get("app");
+        readLatest.onerror = function (e) { reject(e.target.error || new Error("Lettura dello stato IndexedDB non riuscita")); };
+        readLatest.onsuccess = function (e) {
+          var latest = e.target.result;
+          mergedState = !replace && baseState && latest ? mergeStateChanges(baseState, localState, latest) : localState;
+          var cycles = (mergedState && mergedState.periods) || [];
+          var logsMap = (mergedState && mergedState.logs) || {};
+          ss.put(mergedState, "app");
+          cs.clear();
+          ls.clear();
+          cycles.forEach(function (cycle) { if (cycle && cycle.start) cs.put(cycle); });
+          Object.keys(logsMap).forEach(function (date) {
+            var record = Object.assign({}, logsMap[date]); record.date = date; ls.put(record);
+          });
+        };
       });
+    }).then(function (saved) {
+      _lastLoadedState = cloneState(saved);
+      replaceObjectContents(state, saved);
+      return saved;
     });
   }
 
@@ -120,7 +199,9 @@ var cycleRepository = (function () {
         removable.forEach(function (key) { localStorage.removeItem(key); });
       }
     } catch (e) { /* storage access failure is reported by the caller */ }
-    return Promise.all([storeClear("state"), storeClear("cycles"), storeClear("logs")]);
+    return Promise.all([storeClear("state"), storeClear("cycles"), storeClear("logs")]).then(function () {
+      _lastLoadedState = null;
+    });
   }
 
   /* ---------------- per-record repository ---------------- */
@@ -156,6 +237,7 @@ var cycleRepository = (function () {
 
   function validateBackupObject(obj) {
     var errors = [];
+    function inValues(value, values) { return values.indexOf(value) >= 0; }
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { ok: false, errors: ["Il backup non è un oggetto JSON valido."] };
     if (obj.schemaVersion !== 1 && obj.schemaVersion !== 2) errors.push("Versione schema non supportata (attese 1 o 2, trovata " + obj.schemaVersion + ").");
     if (obj.app !== BACKUP_APP) errors.push("Origine non riconosciuta (attesa «" + BACKUP_APP + "»).");
@@ -186,7 +268,6 @@ var cycleRepository = (function () {
       function finiteInRange(value, min, max) {
         return typeof value === "number" && isFinite(value) && value >= min && value <= max;
       }
-      function inValues(value, values) { return values.indexOf(value) >= 0; }
       Object.keys(st.logs).forEach(function (d) {
         if (!isISODate(d)) errors.push("Log con data non valida: " + d);
         var lg = st.logs[d];
@@ -275,7 +356,7 @@ var cycleRepository = (function () {
     if (!check.ok) return Promise.reject(new Error("Backup non valido: " + check.errors.join(" ")));
     var backup = JSON.parse(text);
     var st = backup.state;
-    return saveState(st).then(function () {
+    return saveState(st, { replace: true }).then(function () {
       return {
         mode: "replace",
         cycles: st.periods.length,

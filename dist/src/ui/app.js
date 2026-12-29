@@ -15,7 +15,7 @@ var dataWiped = false;
 /* Versione dell'app: UNICO punto di verita' nel codice. A ogni rilascio
    aggiorna qui, in version.json ({"version": "..."}) e nel commento in
    cima a sw.js (la cache diventa "app-v" + APP_VERSION). */
-var APP_VERSION = "1.0.8";
+var APP_VERSION = "1.0.11";
 var SCHEMA_VERSION = 2;
 
 var ICONS = {
@@ -429,6 +429,8 @@ function normalizeSettings() {
   if (!state.settings || typeof state.settings !== "object") state.settings = {};
   var s = state.settings;
   if (typeof s.fertile !== "boolean") s.fertile = false;
+  s.daily = !!s.daily || !!s.symptom;
+  s.symptom = false;
   if (typeof s.dailyTime !== "string" || !/^\d{1,2}:\d{2}$/.test(s.dailyTime)) s.dailyTime = "20:30";
   if (s.theme !== "light" && s.theme !== "fuchsia" && s.theme !== "dark") s.theme = "light";
 }
@@ -481,10 +483,9 @@ function rerenderAll() {
   try { if (typeof renderDiary === "function") renderDiary(); } catch (e) { /* noop */ }
 }
 function syncSettingsControls() {
-  var d = $("#setDailyReminder"), p = $("#setPreCycle"), s = $("#setSymptomReminder"), f = $("#setFertileReminder"), t = $("#setDailyTime");
-  if (d) d.checked = !!state.settings.daily;
+  var d = $("#setDailyReminder"), p = $("#setPreCycle"), f = $("#setFertileReminder"), t = $("#setDailyTime");
+  if (d) d.checked = !!state.settings.daily || !!state.settings.symptom;
   if (p) p.checked = !!state.settings.preCycle;
-  if (s) s.checked = !!state.settings.symptom;
   if (f) f.checked = !!state.settings.fertile;
   if (t) t.value = state.settings.dailyTime || "20:30";
   var icsT = $("#icsTime");
@@ -655,8 +656,8 @@ function dayInfo(iso) {
   var windows = predictionWindows(horizon);
   var predicted = null;
   windows.forEach(function (window) {
-    var bleedEnd = isoOf(addDays(parseISO(window.end), st.periodLen - 1));
-    if (inRange(iso, window.start, bleedEnd)) predicted = window;
+    var bleedEnd = isoOf(addDays(parseISO(window.median), st.periodLen - 1));
+    if (inRange(iso, window.median, bleedEnd)) predicted = window;
   });
   var info = {
     isPeriod: !!actual,
@@ -674,17 +675,18 @@ function dayInfo(iso) {
 
   var nextWindow = null;
   for (var i = 0; i < windows.length; i++) {
-    if (windows[i].end >= iso) { nextWindow = windows[i]; break; }
+    var predictedEnd = isoOf(addDays(parseISO(windows[i].median), st.periodLen - 1));
+    if (predictedEnd >= iso) { nextWindow = windows[i]; break; }
   }
   if (nextWindow) {
-    var ovStart = isoOf(addDays(parseISO(nextWindow.start), -14));
-    var ovEnd = isoOf(addDays(parseISO(nextWindow.end), -14));
     var ovMedian = isoOf(addDays(parseISO(nextWindow.median), -14));
-    info.isOvulation = !st.predictionNeedsRange && iso === ovMedian;
-    info.isFertile = inRange(iso, isoOf(addDays(parseISO(ovStart), -5)), isoOf(addDays(parseISO(ovEnd), 1)));
+    var fertileStart = isoOf(addDays(parseISO(ovMedian), -5));
+    var fertileEnd = isoOf(addDays(parseISO(ovMedian), 1));
+    info.isOvulation = iso === ovMedian;
+    info.isFertile = inRange(iso, fertileStart, fertileEnd);
     info.ovulation = ovMedian;
-    info.ovulationStart = ovStart;
-    info.ovulationEnd = ovEnd;
+    info.ovulationStart = ovMedian;
+    info.ovulationEnd = ovMedian;
   }
   if (actual) info.phase = "Periodo";
   else if (predicted) info.phase = "Ciclo previsto";
@@ -953,6 +955,11 @@ function shiftCalendarMonths(n) {
   }
   renderCalendar();
 }
+function calendarLogMarker(log) {
+  if (!log || Object.keys(log).length === 0) return "";
+  if (log.sex === "Con partner") return '<span class="sex-heart" aria-hidden="true">♥</span>';
+  return '<span class="dot" aria-hidden="true"></span>';
+}
 function renderCalendar() {
   if (!/^\d{4}-\d{2}-01$/.test(calCenter)) calCenter = monthStartOf(todayISO());
   var center = parseISO(calCenter);
@@ -996,14 +1003,14 @@ function renderCalendar() {
         hasIntercourse ? "has-intercourse" : "",
         iso === todayISO() ? "today" : "",
         iso === selectedCalDay ? "selected" : ""].join(" ");
-      var labels = [], markers = [];
-      if (info.isPeriod) { labels.push("ciclo registrato"); markers.push('<span class="cal-marker period">●</span>'); }
-      if (info.isFertile && !info.isOvulation) { labels.push("finestra fertile stimata"); markers.push('<span class="cal-marker fertile">△</span>'); }
-      if (info.isOvulation) { labels.push("ovulazione stimata"); markers.push('<span class="cal-marker ovulation">✦</span>'); }
-      if (info.isPredicted && !info.isPeriod) { labels.push("ciclo previsto"); markers.push('<span class="cal-marker predicted">◌</span>'); }
-      if (hasIntercourse) { labels.push("rapporti sessuali registrati"); markers.push('<span class="cal-marker logged">♥</span>'); }
-      else if (hasLog) { labels.push("dati registrati"); markers.push('<span class="cal-marker logged">•</span>'); }
-      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + (labels.length ? ", " + labels.join(", ") : "") + '"><span class="num">' + dnum + "</span>" + (markers.length ? '<span class="cal-markers" aria-hidden="true">' + markers.join("") + "</span>" : "") + "</button>";
+      var labels = [];
+      if (info.isPeriod) labels.push("ciclo registrato");
+      if (info.isFertile && !info.isOvulation) labels.push("finestra fertile stimata");
+      if (info.isOvulation) labels.push("ovulazione stimata");
+      if (info.isPredicted && !info.isPeriod) labels.push("ciclo previsto");
+      if (hasIntercourse) labels.push("rapporti sessuali registrati");
+      else if (hasLog) labels.push("dati registrati");
+      html += '<button class="' + cls + '" data-day="' + iso + '" aria-label="' + fmt(iso) + (labels.length ? ", " + labels.join(", ") : "") + '"><span class="num">' + dnum + "</span>" + calendarLogMarker(dayLog) + "</button>";
     }
     html += "</div></div>";
     cur.setMonth(cur.getMonth() + 1);
@@ -1296,10 +1303,9 @@ function renderProfile() {
       : "Nessuna media calcolata: servono almeno 2 inizi registrati; le previsioni usano provvisoriamente " + st.cycleLen + " giorni (" + st.source + ").");
   renderReports("", true);
   if (typeof renderAnalyticsDashboard === "function") renderAnalyticsDashboard();
-  var srDaily = $("#setDailyReminder"), srPre = $("#setPreCycle"), srSym = $("#setSymptomReminder");
-  if (srDaily) srDaily.checked = !!state.settings.daily;
+  var srDaily = $("#setDailyReminder"), srPre = $("#setPreCycle");
+  if (srDaily) srDaily.checked = !!state.settings.daily || !!state.settings.symptom;
   if (srPre) srPre.checked = !!state.settings.preCycle;
-  if (srSym) srSym.checked = !!state.settings.symptom;
   var srFertile = $("#setFertileReminder");
   if (srFertile) srFertile.checked = !!state.settings.fertile;
   var srTime = $("#setDailyTime");
@@ -1429,6 +1435,7 @@ function init() {
   function bindToggle(sel, key, msg) {
     $(sel).addEventListener("change", function (e) {
       state.settings[key] = e.target.checked;
+      if (key === "daily") state.settings.symptom = false;
       save();
       refreshReminders();
       var ns = (typeof notificationService !== "undefined") ? notificationService : null;
@@ -1437,9 +1444,8 @@ function init() {
       } else toast(msg + (e.target.checked ? " attivato" : " disattivato"));
     });
   }
-  bindToggle("#setDailyReminder", "daily", "Promemoria giornaliero");
+  bindToggle("#setDailyReminder", "daily", "Promemoria giornaliero sintomi");
   bindToggle("#setPreCycle", "preCycle", "Avviso pre-ciclo");
-  bindToggle("#setSymptomReminder", "symptom", "Promemoria sintomi");
   bindToggle("#setFertileReminder", "fertile", "Promemoria finestra fertile");
   var dailyTimeEl = $("#setDailyTime");
   if (dailyTimeEl) dailyTimeEl.addEventListener("change", function (e) {
@@ -1566,9 +1572,8 @@ function init() {
     function p2(n) { return n < 10 ? "0" + n : String(n); }
     return d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + "T" + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + p2(d.getUTCSeconds()) + "Z";
   }
-  function downloadDailyReminderIcs(timeValue, kind) {
-    var symptomEvent = kind === "symptom";
-    var summary = symptomEvent ? "Registra i sintomi in PhecFro" : "Apri l'app";
+  function downloadDailyReminderIcs(timeValue) {
+    var summary = "Registra sintomi e note in PhecFro";
     var m = /^(\d{1,2}):(\d{2})$/.exec(timeValue || "");
     if (!m) return Promise.reject(new Error("Orario non valido"));
     var hh = Math.min(23, Math.max(0, parseInt(m[1], 10)));
@@ -1578,7 +1583,7 @@ function init() {
     if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
     var end = new Date(start.getTime() + 5 * 60000);
     var stamp = icsUtcStamp(now);
-    var uid = "phecFro-" + (symptomEvent ? "symptoms" : "daily") + "-" + stamp + "@phecFro.local";
+    var uid = "phecFro-daily-symptoms-" + stamp + "@phecFro.local";
     var lines = [
       "BEGIN:VCALENDAR",
       "PRODID:-//PhecFro//Promemoria giornaliero//IT",
@@ -1603,7 +1608,7 @@ function init() {
     ];
     var icsText = lines.join("\r\n");
     var blob = new Blob([icsText], { type: "text/calendar;charset=utf-8" });
-    var name = "phecFro-promemoria-" + (symptomEvent ? "sintomi" : "giornaliero") + "-" + pad(hh) + pad(mm) + ".ics";
+    var name = "phecFro-promemoria-sintomi-" + pad(hh) + pad(mm) + ".ics";
     var fs = (typeof fileShare !== "undefined") ? fileShare : null;
     if (fs && typeof fs.downloadBlob === "function") return fs.downloadBlob(blob, name).then(function () { return name; });
     if (fs && typeof fs.saveOrShareFile === "function") return fs.saveOrShareFile(blob, name, summary).then(function () { return name; });
@@ -1623,6 +1628,10 @@ function init() {
     }
     var parts = tv.split(":");
     state.settings.dailyTime = pad(Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0))) + ":" + pad(Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0)));
+    state.settings.daily = true;
+    state.settings.symptom = false;
+    var reminderToggle = $("#setDailyReminder");
+    if (reminderToggle) reminderToggle.checked = true;
     save();
     var dtEl = $("#setDailyTime");
     if (dtEl) dtEl.value = state.settings.dailyTime;
@@ -1638,24 +1647,6 @@ function init() {
   }
   var icsBtn = $("#icsDownloadBtn");
   if (icsBtn) icsBtn.addEventListener("click", downloadIcsNow);
-  var symptomIcsBtn = $("#symptomIcsDownloadBtn");
-  if (symptomIcsBtn) symptomIcsBtn.addEventListener("click", function () {
-    var status = $("#symptomIcsStatus");
-    var time = $("#icsTime") ? $("#icsTime").value : (state.settings.dailyTime || "20:30");
-    state.settings.symptom = true;
-    var toggle = $("#setSymptomReminder");
-    if (toggle) toggle.checked = true;
-    save();
-    downloadDailyReminderIcs(time, "symptom").then(function (name) {
-      var msg = "File scaricato: " + name + ". Importalo nel calendario per ricevere ogni giorno il promemoria di registrazione sintomi.";
-      if (status) status.textContent = msg;
-      toast(msg);
-    }).catch(function (error) {
-      var msg = "Download promemoria sintomi non riuscito: " + (error && error.message ? error.message : error);
-      if (status) status.textContent = msg;
-      toast(msg);
-    });
-  });
   var icsTimeInput = $("#icsTime");
   if (icsTimeInput) icsTimeInput.addEventListener("change", function (e) {
     var v = e.target.value || "";

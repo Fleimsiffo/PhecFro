@@ -66,7 +66,7 @@
         </svg>
         <div class="ring-center">
           <div class="hero-eyebrow" id="heroEyebrow">Periodo</div>
-          <div class="hero-main" id="heroMain">Day 5</div>
+          <div class="hero-main" id="heroMain">—</div>
           <div class="hero-sub" id="heroSub"></div>
         </div>
       </div>
@@ -125,13 +125,14 @@
       <button class="cal-arrow" id="calNextMonth" type="button" aria-label="Mese successivo"></button>
     </div>
     <div class="legend">
-      <span><i class="leg period" aria-hidden="true">●</i>Ciclo</span>
-      <span><i class="leg fertile" aria-hidden="true">△</i>Finestra fertile</span>
-      <span><i class="leg ovulation" aria-hidden="true">✦</i>Ovulazione stimata</span>
-      <span><i class="leg predicted" aria-hidden="true">◌</i>Ciclo previsto</span>
-      <span><i class="leg logged" aria-hidden="true">•</i>Dati registrati</span>
+      <span><i class="leg period" aria-hidden="true"></i>Ciclo registrato</span>
+      <span><i class="leg predicted" aria-hidden="true"></i>Ciclo previsto</span>
+      <span><i class="leg fertile" aria-hidden="true"></i>Finestra fertile</span>
+      <span><i class="leg ovulation" aria-hidden="true"></i>Ovulazione stimata</span>
+      <span><i class="leg intercourse" aria-hidden="true">♥</i>Rapporto con partner</span>
+      <span><i class="leg logged" aria-hidden="true"></i>Altri dati registrati</span>
     </div>
-    <p class="muted small-note calendar-help">I simboli distinguono le stime dai dati che hai registrato.</p>
+    <p class="muted small-note calendar-help">I colori indicano ciclo e stime; ♥ segnala un rapporto con partner e il punto altri dati registrati.</p>
     <div id="calendarMonths"></div>
     <div class="day-detail card" id="dayDetail"></div>
     <div class="spacer"></div>
@@ -231,22 +232,19 @@
         </span>
       </div>
       <p class="muted small-note reminder-help">Ad app chiusa, le notifiche locali funzionano nell'app installata se hai dato il permesso. Nel browser, importa il file .ics nel calendario: avvisi e notifiche dipendono dalle impostazioni di quel calendario.</p>
-      <label class="switch-row"><span>Registro giornaliero sintomi<small>Nell'app installata: notifica locale all'ora scelta; nel browser serve importare il file .ics.</small></span><input type="checkbox" id="setDailyReminder"></label>
-      <label class="time-row"><span>Ora promemoria giornaliero</span><input type="time" id="setDailyTime" value="20:30"></label>
+      <label class="switch-row"><span>Promemoria giornaliero per sintomi e note<small>Nell'app installata: una notifica locale all'ora scelta; nel browser importa un solo file .ics nel calendario.</small></span><input type="checkbox" id="setDailyReminder"></label>
+      <label class="time-row"><span>Ora del promemoria</span><input type="time" id="setDailyTime" value="20:30"></label>
       <label class="switch-row"><span>Promemoria inizio ciclo<small>Nell'app installata: notifica locale 2 giorni prima della data stimata.</small></span><input type="checkbox" id="setPreCycle"></label>
       <label class="switch-row"><span>Finestra fertile<small>Nell'app installata: notifica locale all'inizio della finestra stimata.</small></span><input type="checkbox" id="setFertileReminder"></label>
-      <label class="switch-row"><span>Promemoria sintomi<small>Nell'app installata: notifica locale; nel browser importa l'evento .ics.</small></span><input type="checkbox" id="setSymptomReminder"></label>
       <div class="ics-box">
-        <h4>Imposta promemoria giornaliero</h4>
-        <p class="muted">Evento di calendario giornaliero all'ora scelta.</p>
+        <h4>Promemoria nel calendario</h4>
+        <p class="muted">Scarica un singolo evento giornaliero per ricordarti di registrare sintomi e note. Importalo nel calendario e abilita gli avvisi.</p>
         <label class="time-row"><span>Orario del promemoria</span><input type="time" id="icsTime" value="20:30"></label>
         <div class="btn-row center">
-          <button type="button" class="btn-secondary" id="icsDownloadBtn">Scarica promemoria giornaliero (.ics)</button>
-          <button type="button" class="btn-secondary" id="symptomIcsDownloadBtn">Scarica promemoria sintomi (.ics)</button>
+          <button type="button" class="btn-secondary" id="icsDownloadBtn">Scarica promemoria sintomi (.ics)</button>
         </div>
-        <p class="muted small-note">Importa il file nel calendario e conferma l'aggiunta; l'evento si ripete ogni giorno.</p>
+        <p class="muted small-note">Se avevi importato entrambi i vecchi file .ics, elimina dal calendario l'evento duplicato precedente.</p>
         <p class="muted small-note" id="icsStatus" role="status"></p>
-        <p class="muted small-note" id="symptomIcsStatus" role="status"></p>
       </div>
       <div class="btn-row center">
         <button type="button" class="btn-ghost" id="exportBtn">Esporta i miei dati</button>
@@ -285,9 +283,9 @@
         </div>
         <p class="muted small-note">L'aggiornamento non cancella i tuoi dati.</p>
         <details class="update-report" id="updateReport">
-          <summary>Resoconto dell’ultimo aggiornamento — versione 1.0.8</summary>
+          <summary>Resoconto dell’ultimo aggiornamento — versione 1.0.11</summary>
           <div class="update-report-body">
-            <p class="small-note">La versione 1.0.8 rende più chiari gli avvisi sui dati, i promemoria e i limiti delle stime.</p>
+            <p class="small-note">La versione 1.0.11 semplifica gli indicatori del calendario, usa la data mediana per le stime e corregge spaziatura e larghezza della barra inferiore.</p>
             <ul>
               <li>Con cicli variabili viene mostrata una finestra di previsione, non una data certa; i cicli anomali isolati non determinano da soli la baseline.</li>
               <li>Le date di ciclo inesistenti o sovrapposte sono rifiutate nei nuovi inserimenti e nei backup; eventuali dati già salvati restano presenti e vengono segnalati.</li>

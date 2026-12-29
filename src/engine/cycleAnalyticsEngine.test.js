@@ -151,19 +151,27 @@ test("repository persistence retains malformed and overlapping historic periods"
   }
 });
 
-test("native symptom reminders recur daily at the configured reminder time", function () {
+test("legacy and daily symptom reminder settings schedule one daily notification", function () {
   const service = require("../platform/platform.js").notificationService;
+  const now = new Date(2025, 0, 1, 12, 0, 0).getTime();
   const reminders = service.buildNotifications({
-    now: new Date(2025, 0, 1, 12, 0, 0).getTime(),
-    settings: { symptom: true, dailyTime: "20:30" }
+    now: now,
+    settings: { daily: true, symptom: true, dailyTime: "20:30" }
   });
   assert.equal(reminders.length, 1);
-  assert.equal(reminders[0].id, service.ids.symptom);
-  assert.equal(reminders[0].title, "Promemoria sintomi");
+  assert.equal(reminders[0].id, service.ids.daily);
+  assert.equal(reminders[0].title, "Promemoria giornaliero sintomi");
   assert.equal(reminders[0].schedule.repeats, true);
   assert.equal(reminders[0].schedule.every, "day");
   assert.equal(reminders[0].schedule.at.getHours(), 20);
   assert.equal(reminders[0].schedule.at.getMinutes(), 30);
+  const legacySymptomOnly = service.buildNotifications({
+    now: now,
+    settings: { daily: false, symptom: true, dailyTime: "20:30" }
+  });
+  assert.equal(legacySymptomOnly.length, 1);
+  assert.equal(legacySymptomOnly[0].id, service.ids.daily);
+  assert.equal(legacySymptomOnly[0].title, "Promemoria giornaliero sintomi");
 });
 
 test("backup validation rejects impossible dates and overlapping periods", function () {
@@ -247,4 +255,59 @@ test("empty history uses a safe default and UTC date math crosses calendar bound
   assert.equal(engine.helpers.addDaysISO("2024-02-28", 1), "2024-02-29");
   assert.equal(engine.helpers.addDaysISO("2024-12-31", 1), "2025-01-01");
   assert.equal(engine.helpers.diffDaysISO("2024-03-09", "2024-03-11"), 2);
+});
+
+test("calendar prediction and fertile days use the median instead of the uncertainty interval", function () {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
+  const start = source.indexOf("function dayInfo(iso) {");
+  const end = source.indexOf("\nvar PHASE_TEXT =", start);
+  const dayInfo = vm.runInNewContext(source.slice(start, end) + "\ndayInfo", {
+    stats: function () { return { cycleLen: 28, periodLen: 5, predictionNeedsRange: true }; },
+    cycleAnalysis: function () { return { records: [{ startDate: "2024-12-01", endDate: "2024-12-05" }] }; },
+    predictionWindows: function () { return [{ start: "2025-01-20", end: "2025-02-20", median: "2025-02-05" }]; },
+    parseISO: function (value) { return new Date(value + "T00:00:00Z"); },
+    addDays: function (date, days) { const result = new Date(date); result.setUTCDate(result.getUTCDate() + days); return result; },
+    isoOf: function (date) { return date.toISOString().slice(0, 10); },
+    diffDays: function (first, second) { return Math.round((Date.parse(second + "T00:00:00Z") - Date.parse(first + "T00:00:00Z")) / 86400000); },
+    inRange: function (date, first, last) { return date >= first && date <= last; }
+  });
+
+  assert.equal(dayInfo("2025-01-25").isPredicted, false);
+  assert.equal(dayInfo("2025-02-05").isPredicted, true);
+  assert.equal(dayInfo("2025-01-22").isOvulation, true);
+  assert.equal(dayInfo("2025-01-16").isFertile, false);
+  assert.equal(dayInfo("2025-01-17").isFertile, true);
+  assert.equal(dayInfo("2025-01-23").isFertile, true);
+  assert.equal(dayInfo("2025-01-24").isFertile, false);
+});
+
+test("calendar only draws a partner heart or a log dot and keeps descriptive aria labels", function () {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const vm = require("node:vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
+  const start = source.indexOf("function calendarLogMarker(log) {");
+  const end = source.indexOf("\nfunction renderCalendar()", start);
+  const marker = vm.runInNewContext(source.slice(start, end) + "\ncalendarLogMarker", {});
+
+  assert.equal(marker(null), "");
+  assert.equal(marker({}), "");
+  assert.equal(marker({ sex: "Con partner" }), '<span class="sex-heart" aria-hidden="true">♥</span>');
+  assert.equal(marker({ mood: 3 }), '<span class="dot" aria-hidden="true"></span>');
+  assert.equal(source.includes("cal-markers"), false);
+  assert.match(source, /aria-label=\"' \+ fmt\(iso\)/);
+  assert.match(source, /labels\.push\("ciclo registrato"\)/);
+  assert.match(source, /labels\.push\("finestra fertile stimata"\)/);
+});
+
+test("bottom navigation uses one safe-area offset and matches the screen inset", function () {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const css = fs.readFileSync(path.join(__dirname, "..", "..", "styles.css"), "utf8");
+  assert.match(css, /bottom:max\(env\(safe-area-inset-bottom,0px\), 14px\)/);
+  assert.match(css, /padding:8px 6px;/);
+  assert.equal((css.match(/\.bottom-nav\{width:calc\(100% - 40px\)\}/g) || []).length, 2);
 });

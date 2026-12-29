@@ -160,12 +160,8 @@ var notificationService = (function () {
     if (settings.fertile && data.fertileStart) {
       add(ids.fertile, "Finestra fertile", "Inizia oggi la finestra fertile stimata. Le stime sono personali, non consigli medici.", atDate(data.fertileStart, 9));
     }
-    if (settings.daily) {
-      add(ids.daily, "Log giornaliero", "Completa il log di oggi: sintomi, umore e note restano sul dispositivo.",
-        nextAtTime(settings.dailyTime || data.dailyTime || "20:30", now), true);
-    }
-    if (settings.symptom) {
-      add(ids.symptom, "Promemoria sintomi", "Registra come ti senti oggi in PhecFro.",
+    if (settings.daily || settings.symptom) {
+      add(ids.daily, "Promemoria giornaliero sintomi", "Registra sintomi e note in PhecFro. I dati restano sul dispositivo.",
         nextAtTime(settings.dailyTime || data.dailyTime || "20:30", now), true);
     }
     return list;
